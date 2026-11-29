@@ -5,45 +5,253 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign Translator</title>
 <style>
-  :root { --bg:#f7f7f8; --card:#fff; --text:#1a1a1a; --accent:#2563eb; --warn:#d97706; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#111; --card:#1c1c1e; --text:#f2f2f2; --accent:#60a5fa; --warn:#fbbf24; }
+  /* ---------- colours (all text/background pairs checked for WCAG AA) ---------- */
+  :root {
+    --bg:#f3f4f6; --card:#ffffff; --text:#111827; --muted:#4b5563; --border:#d1d5db;
+    --accent:#1d4ed8; --on-accent:#ffffff;
+    --ok:#15803d;  --ok-bg:#dcfce7;
+    --warn:#b45309; --warn-bg:#fef3c7;
+    --bad:#b91c1c; --bad-bg:#fee2e2;
+    --idle:#4b5563; --idle-bg:#e5e7eb;
   }
-  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); }
-  main { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; padding:16px; max-width:1100px; margin:auto; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0b0f17; --card:#161b26; --text:#f3f4f6; --muted:#a8b0bd; --border:#2e3646;
+      --accent:#60a5fa; --on-accent:#0b1220;
+      --ok:#4ade80;  --ok-bg:#12351f;
+      --warn:#fbbf24; --warn-bg:#3a2a07;
+      --bad:#f87171; --bad-bg:#3d1414;
+      --idle:#c3cad6; --idle-bg:#252c3a;
+    }
+  }
+
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; font-size:1.125rem;
+         line-height:1.5; background:var(--bg); color:var(--text); }
+  header { max-width:1100px; margin:auto; padding:16px 16px 0; }
+  h1 { margin:0; font-size:1.5rem; }
+  h2 { margin:0 0 8px; font-size:1rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  main { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; padding:16px; max-width:1100px; margin:auto; }
   @media (max-width:800px) { main { grid-template-columns:1fr; } }
-  .card { background:var(--card); border-radius:12px; padding:16px; }
-  img { width:100%; border-radius:8px; }
-  #sentence { font-size:1.8rem; min-height:3rem; }
-  #bar { height:14px; background:var(--accent); width:0%; border-radius:7px; transition:width .3s; }
-  button { font-size:1rem; padding:10px 16px; margin:4px; border-radius:8px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; min-width:0; }
+
+  /* ---------- camera ---------- */
+  .video-wrap { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:4/3; }
+  #video { width:100%; height:100%; object-fit:contain; display:block; }
+  .video-off { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+               color:#e5e7eb; font-size:1.1rem; text-align:center; padding:16px; }
+  .video-wrap.off #video { visibility:hidden; }
+  .video-wrap.off .video-off { display:flex; }
+
+  /* ---------- status (never relies on colour alone: icon + words) ---------- */
+  #status { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:8px; margin-bottom:14px;
+            font-weight:600; border:2px solid currentColor; }
+  #status .icon { font-size:1.3rem; line-height:1; }
+  #status[data-state="confident"]    { color:var(--ok);   background:var(--ok-bg); }
+  #status[data-state="unsure"]       { color:var(--warn); background:var(--warn-bg); }
+  #status[data-state="waiting"]      { color:var(--idle); background:var(--idle-bg); }
+  #status[data-state="disconnected"] { color:var(--bad);  background:var(--bad-bg); }
+
+  /* ---------- sign + confidence ---------- */
+  .sign-row { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  #sign { font-size:2.4rem; font-weight:700; line-height:1.1; overflow-wrap:anywhere; }
+  #confidence-text { font-size:1.2rem; font-weight:600; font-variant-numeric:tabular-nums; }
+  .bar-track { height:16px; background:var(--idle-bg); border-radius:8px; overflow:hidden; margin:8px 0 18px;
+               border:1px solid var(--border); }
+  #confidence-bar { height:100%; width:0%; background:var(--idle); transition:width .3s, background-color .3s; }
+  #confidence-bar[data-state="confident"] { background:var(--ok); }
+  #confidence-bar[data-state="unsure"]    { background:var(--warn); }
+
+  /* ---------- sentence ---------- */
+  #sentence { font-size:1.9rem; font-weight:600; min-height:3.2rem; overflow-wrap:anywhere; margin-bottom:6px; }
+  #sentence:empty::before { content:"Your sentence will appear here"; color:var(--muted); font-weight:400; font-size:1.1rem; }
+
+  /* ---------- buttons ---------- */
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 18px; }
+  button { font:inherit; font-weight:600; min-height:44px; padding:8px 18px; border-radius:8px; border:2px solid var(--accent);
+           background:var(--accent); color:var(--on-accent); cursor:pointer; }
+  button.secondary { background:transparent; color:var(--accent); }
+  button:hover { filter:brightness(1.1); }
+  button[aria-pressed="true"] { outline:3px solid var(--text); outline-offset:2px; }
+  :focus-visible { outline:3px solid var(--text); outline-offset:3px; }
+  .hint { color:var(--muted); font-size:.95rem; margin:0; }
+  #suggestions { min-height:52px; }
+
+  /* ---------- history ---------- */
+  #history { margin:0; padding-left:1.4rem; }
+  #history li { margin:4px 0; overflow-wrap:anywhere; }
+  #history:empty::before { content:"No finished sentences yet"; color:var(--muted); margin-left:-1.4rem; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
+<header><h1>Sign Language Translator</h1></header>
 <main>
-  <div class="card"><img src="/video" alt="Live camera with hand skeleton"></div>
-  <div class="card">
-    <h3>Current sign: <span id="sign">-</span></h3>
-    <div style="background:#8883;border-radius:7px"><div id="bar"></div></div>
-    <p id="hint"></p>
-    <h3>Sentence</h3>
-    <div id="sentence" aria-live="polite"></div>
-    <p>Suggestions: <span id="sugg"></span></p>
-    <button onclick="speak()">Speak</button>
-  </div>
+  <section class="card" aria-label="Camera">
+    <div class="video-wrap" id="video-wrap">
+      <img id="video" src="/video" alt="Live camera view with hand and body skeleton drawn on top">
+      <div class="video-off">Camera is off. Press “Start camera”.</div>
+    </div>
+    <div class="row">
+      <button id="btn-camera" type="button" class="secondary" aria-pressed="true">Stop camera</button>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Translation">
+    <div id="status" role="status" data-state="waiting"><span class="icon" aria-hidden="true">⏳</span><span id="status-text">Waiting for camera...</span></div>
+
+    <h2>Current sign</h2>
+    <div class="sign-row">
+      <div id="sign">-</div>
+      <div id="confidence-text">0%</div>
+    </div>
+    <div class="bar-track"><div id="confidence-bar" data-state="idle"></div></div>
+
+    <h2>Sentence</h2>
+    <div id="sentence" aria-live="polite" aria-atomic="true"></div>
+
+    <h2>Suggestions</h2>
+    <div id="suggestions" class="row" role="group" aria-label="Suggested next signs"></div>
+    <p class="hint">Tap a suggestion to highlight it.</p>
+
+    <div class="row">
+      <button id="btn-speak"  type="button">Speak</button>
+      <button id="btn-undo"   type="button" class="secondary">Undo</button>
+      <button id="btn-clear"  type="button" class="secondary">Clear</button>
+      <button id="btn-finish" type="button" class="secondary">Finish</button>
+    </div>
+
+    <h2>Finished sentences</h2>
+    <ol id="history" aria-label="Finished sentences, newest first"></ol>
+  </section>
 </main>
+
 <script>
-const ws = new WebSocket(`ws://${location.host}/ws`);
-ws.onmessage = (e) => {
-  const d = JSON.parse(e.data), p = d.prediction, c = d.context;
-  document.getElementById('sign').textContent = p.sign;
-  document.getElementById('bar').style.width = (p.confidence*100) + '%';
-  document.getElementById('hint').textContent = p.confidence < 0.6
-    ? `Not sure - did you mean ${p.top3[0][0]} or ${p.top3[1][0]}?` : '';
-  document.getElementById('sentence').textContent = c.sentence;
-  document.getElementById('sugg').textContent = c.suggestions.join(', ') || '-';
+const $ = (id) => document.getElementById(id);
+const CONF_THRESHOLD = 0.6;     // below this we admit we are not sure
+const STALE_MS = 5000;          // no message for this long -> "waiting"
+const RETRY_MS = 2000;
+
+let ws = null, lastMsg = 0, connected = false;
+let localHistory = [];          // used when the server does not send "history"
+let serverSendsHistory = false;
+
+/* ---------- status area: 4 states, always icon + words ---------- */
+const STATES = {
+  confident:    { icon: "✔", text: "Sign recognised" },
+  unsure:       { icon: "⚠", text: "Not sure" },
+  waiting:      { icon: "⏳", text: "Waiting for camera..." },
+  disconnected: { icon: "✖", text: "Connection lost. Reconnecting..." },
 };
-function speak(){ speechSynthesis.speak(new SpeechSynthesisUtterance(document.getElementById('sentence').textContent)); }
+function setStatus(state, text) {
+  const s = $("status");
+  s.dataset.state = state;
+  s.querySelector(".icon").textContent = STATES[state].icon;
+  $("status-text").textContent = text || STATES[state].text;
+}
+
+/* ---------- render one message ---------- */
+function render(d) {
+  const p = d.prediction, c = d.context;
+  if (p) {
+    const pct = Math.round(p.confidence * 100);
+    const sure = p.confidence >= CONF_THRESHOLD;
+    $("sign").textContent = p.sign;
+    $("confidence-text").textContent = pct + "%";
+    $("confidence-bar").style.width = pct + "%";
+    $("confidence-bar").dataset.state = sure ? "confident" : "unsure";
+    if (sure) {
+      setStatus("confident", `Sign recognised: ${p.sign} (${pct}%)`);
+    } else {
+      const alts = (p.top3 || []).slice(0, 2).map((t) => t[0]);
+      const q = alts.length > 1 ? `${alts[0]} or ${alts[1]}` : (alts[0] || p.sign);
+      setStatus("unsure", `Not sure. Did you mean ${q}?`);
+    }
+  }
+  if (c) {
+    $("sentence").textContent = c.sentence || "";
+    renderSuggestions(c.suggestions || []);
+  }
+  if (Array.isArray(d.history)) { serverSendsHistory = true; renderHistory(d.history); }
+}
+
+function renderSuggestions(list) {
+  const box = $("suggestions");
+  box.replaceChildren();
+  list.forEach((word) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "secondary";
+    b.textContent = word;
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") === "true";
+      box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", on ? "false" : "true");
+    });
+    box.appendChild(b);
+  });
+}
+
+function renderHistory(items) {
+  const ol = $("history");
+  ol.replaceChildren();
+  items.slice().reverse().forEach((s) => {            // newest first
+    const li = document.createElement("li");
+    li.textContent = s;
+    ol.appendChild(li);
+  });
+}
+
+/* ---------- WebSocket with automatic reconnect ---------- */
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { connected = true; setStatus("waiting", "Connected. Waiting for camera..."); };
+  ws.onmessage = (e) => {
+    lastMsg = Date.now();
+    try { render(JSON.parse(e.data)); } catch (err) { console.error("Bad message", err); }
+  };
+  ws.onclose = () => {
+    connected = false;
+    setStatus("disconnected");
+    setTimeout(connect, RETRY_MS);
+  };
+  ws.onerror = () => ws.close();
+}
+setInterval(() => {                                   // data stopped arriving
+  if (connected && lastMsg && Date.now() - lastMsg > STALE_MS) setStatus("waiting", "Waiting for camera...");
+}, 1000);
+
+function send(action) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action }));
+}
+
+/* ---------- buttons ---------- */
+$("btn-undo").addEventListener("click", () => send("undo"));
+$("btn-clear").addEventListener("click", () => { send("clear"); $("sentence").textContent = ""; renderSuggestions([]); });
+$("btn-finish").addEventListener("click", () => {
+  const text = $("sentence").textContent.trim();
+  send("finish");
+  if (text && !serverSendsHistory) { localHistory.push(text); renderHistory(localHistory); }
+});
+$("btn-speak").addEventListener("click", () => {
+  const text = $("sentence").textContent.trim();
+  if (!text || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+});
+$("btn-camera").addEventListener("click", () => {
+  const wrap = $("video-wrap"), btn = $("btn-camera");
+  const turnOff = !wrap.classList.contains("off");
+  wrap.classList.toggle("off", turnOff);
+  $("video").src = turnOff ? "" : "/video?" + Date.now();   // closing the stream lets the server release the camera
+  btn.textContent = turnOff ? "Start camera" : "Stop camera";
+  btn.setAttribute("aria-pressed", String(!turnOff));
+});
+
+connect();
 </script>
 </body>
 </html>
