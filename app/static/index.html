@@ -3,47 +3,588 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign Translator</title>
+<title>Sign Language Translator</title>
+<meta name="description" content="Live ASL sign recognition that builds sentences and speaks them aloud.">
 <style>
-  :root { --bg:#f7f7f8; --card:#fff; --text:#1a1a1a; --accent:#2563eb; --warn:#d97706; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#111; --card:#1c1c1e; --text:#f2f2f2; --accent:#60a5fa; --warn:#fbbf24; }
+  /* ---------- colours (all text pairs pass WCAG AA contrast) ---------- */
+  :root {
+    --bg: #eef1f8; --bg2: #f6f0fa; --card: #ffffff; --line: #dde2ec;
+    --text: #111827; --muted: #4b5563;
+    --accent: #4338ca; --on-accent: #ffffff; --accent-soft: #e0e7ff;
+    --ok: #15803d; --ok-soft: #dcfce7; --ok-text: #14532d;
+    --warn: #b45309; --warn-soft: #fef3c7; --warn-text: #78350f;
+    --bad: #b91c1c; --bad-soft: #fee2e2; --bad-text: #7f1d1d;
+    --idle: #6b7280; --idle-soft: #f3f4f6;
+    --focus: #f59e0b; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
   }
-  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); }
-  main { display:grid; grid-template-columns:1.4fr 1fr; gap:16px; padding:16px; max-width:1100px; margin:auto; }
-  @media (max-width:800px) { main { grid-template-columns:1fr; } }
-  .card { background:var(--card); border-radius:12px; padding:16px; }
-  img { width:100%; border-radius:8px; }
-  #sentence { font-size:1.8rem; min-height:3rem; }
-  #bar { height:14px; background:var(--accent); width:0%; border-radius:7px; transition:width .3s; }
-  button { font-size:1rem; padding:10px 16px; margin:4px; border-radius:8px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120; --bg2: #111827; --card: #1a2335; --line: #2c3a52;
+      --text: #f1f5f9; --muted: #cbd5e1;
+      --accent: #a5b4fc; --on-accent: #0b1120; --accent-soft: #273357;
+      --ok: #4ade80; --ok-soft: #14321f; --ok-text: #bbf7d0;
+      --warn: #fbbf24; --warn-soft: #3a2a0a; --warn-text: #fde68a;
+      --bad: #f87171; --bad-soft: #3b1515; --bad-text: #fecaca;
+      --idle: #94a3b8; --idle-soft: #1f2a3d;
+      --focus: #fcd34d; --shadow: none;
+    }
+  }
+
+  /* ---------- layout ---------- */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, var(--bg), var(--bg2));
+  }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--accent); color: var(--on-accent); padding: 8px 12px; border-radius: 8px; z-index: 10; }
+  .skip:focus { left: 8px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    max-width: 1180px; margin: 0 auto; padding: 20px 16px 4px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent); color: var(--on-accent); font-size: 1.5rem;
+  }
+  h1 { font-size: 1.35rem; margin: 0; }
+  .tagline { margin: 0; color: var(--muted); font-size: .95rem; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    font-size: .85rem; font-weight: 600; border: 1px solid var(--line); background: var(--card);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); }
+  .pill.ok  { background: var(--ok-soft);  color: var(--ok-text);  border-color: transparent; } .pill.ok .dot  { background: var(--ok); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad-text); border-color: transparent; } .pill.bad .dot { background: var(--bad); }
+  .pill.warn{ background: var(--warn-soft);color: var(--warn-text);border-color: transparent; } .pill.warn .dot{ background: var(--warn); }
+
+  main {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px;
+    max-width: 1180px; margin: 0 auto; padding: 16px;
+  }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    .col { display: contents; }                 /* on phones: camera, sign, sentence, history, then help */
+    #how-card { order: 5; }
+  }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .card h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 1.05rem; margin: 0 0 12px; }
+  .card h2 .icon { margin-right: 6px; }
+  .muted { color: var(--muted); }
+  .small { font-size: .9rem; }
+
+  /* ---------- camera ---------- */
+  .camera-box {
+    position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden;
+    background: #111827; display: grid; place-items: center;
+  }
+  #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .camera-off {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; text-align: center; color: #e5e7eb; padding: 16px; background: #111827;
+  }
+  .camera-off .big { font-size: 2.6rem; }
+  .camera-box.off .camera-off { display: flex; }
+  .camera-box.off #video { visibility: hidden; }
+  .live-badge {
+    position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.65); color: #fff;
+    font-size: .8rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  }
+  .live-badge::before { content: "●"; color: #f87171; margin-right: 5px; }
+  .camera-box.off .live-badge { display: none; }
+  .camera-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+
+  /* ---------- detected sign ---------- */
+  .sign-word { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 800; text-align: center; margin: 4px 0 2px; letter-spacing: .01em; word-break: break-word; }
+  .sign-label { text-align: center; color: var(--muted); margin: 0 0 12px; font-size: .9rem; }
+  .conf-head { display: flex; justify-content: space-between; align-items: center; font-size: .95rem; margin-bottom: 6px; }
+  .badge { font-size: .8rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--idle-soft); color: var(--muted); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok-text); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn-text); }
+  .track { height: 14px; border-radius: 7px; background: var(--idle-soft); border: 1px solid var(--line); overflow: hidden; }
+  #confidence-bar { height: 100%; width: 0%; background: var(--idle); border-radius: 7px; transition: width .3s ease, background-color .3s; }
+  #confidence-bar.ok { background: var(--ok); }
+  #confidence-bar.warn {           /* stripes = "not sure" also without colour */
+    background: var(--warn) repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 8px, transparent 8px 16px);
+  }
+  #status {
+    display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 10px 12px; border-radius: 10px;
+    background: var(--idle-soft); color: var(--text); font-weight: 600; min-height: 2.8rem;
+  }
+  #status .s-icon { font-size: 1.15rem; line-height: 1.3; }
+  #status.ok   { background: var(--ok-soft);   color: var(--ok-text); }
+  #status.warn { background: var(--warn-soft); color: var(--warn-text); }
+  #status.bad  { background: var(--bad-soft);  color: var(--bad-text); }
+
+  /* ---------- sentence ---------- */
+  #sentence {
+    font-size: clamp(1.4rem, 3.4vw, 1.9rem); font-weight: 700; min-height: 4.2rem; padding: 12px 14px;
+    border: 2px dashed var(--line); border-radius: 12px; word-break: break-word;
+  }
+  #sentence:empty::before { content: "Your sentence will appear here..."; color: var(--muted); font-weight: 400; font-style: italic; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .chip { font-size: .85rem; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--text); }
+  .section-label { margin: 14px 0 6px; font-weight: 700; font-size: .95rem; }
+  #suggestions { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; align-items: center; }
+  #suggestions .none { color: var(--muted); font-size: .95rem; }
+  .sugg {
+    min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 600;
+    border: 2px solid var(--accent); background: transparent; color: var(--text);
+  }
+  .sugg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+  /* ---------- buttons ---------- */
+  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 16px; }
+  .btn {
+    min-height: 46px; padding: 10px 14px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer;
+    border: 2px solid var(--line); background: var(--card); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.danger { color: var(--bad); border-color: currentColor; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  kbd { font: .75rem ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: .8; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+  /* ---------- history ---------- */
+  #history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  #history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--idle-soft); }
+  #history li.empty { justify-content: center; color: var(--muted); font-style: italic; }
+  #history .say { min-height: 40px; min-width: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font-size: 1rem; }
+
+  /* ---------- help ---------- */
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  .steps li { text-align: center; }
+  .steps .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); font-size: 1.2rem; margin-bottom: 6px; }
+  .steps b { display: block; }
+  @media (max-width: 520px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; gap: 8px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; transition: transform .2s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  details ul { margin: 6px 0 0; padding-left: 20px; }
+  label.opt { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 44px; }
+  label.opt input { width: 20px; height: 20px; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 8px 16px 24px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
+<a class="skip" href="#sentence-card">Skip to the sentence</a>
+
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">🤟</div>
+    <div>
+      <h1>Sign Language Translator</h1>
+      <p class="tagline">Sign in front of the camera. We build the sentence and say it out loud.</p>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill" id="conn-pill"><span class="dot" aria-hidden="true"></span><span id="conn-text">Connecting...</span></span>
+    <span class="pill ok" id="cam-pill"><span class="dot" aria-hidden="true"></span><span id="cam-text">Camera on</span></span>
+    <span class="pill">20 ASL signs</span>
+  </div>
+</header>
+
 <main>
-  <div class="card"><img src="/video" alt="Live camera with hand skeleton"></div>
-  <div class="card">
-    <h3>Current sign: <span id="sign">-</span></h3>
-    <div style="background:#8883;border-radius:7px"><div id="bar"></div></div>
-    <p id="hint"></p>
-    <h3>Sentence</h3>
-    <div id="sentence" aria-live="polite"></div>
-    <p>Suggestions: <span id="sugg"></span></p>
-    <button onclick="speak()">Speak</button>
+  <!-- ===== left column: camera + how it works ===== -->
+  <div class="col">
+    <section class="card" aria-labelledby="cam-title">
+      <h2 id="cam-title"><span><span class="icon" aria-hidden="true">📷</span>Camera</span></h2>
+      <div class="camera-box" id="camera-box">
+        <img id="video" src="/video" alt="Live camera picture with the detected hand and arm skeleton drawn on top">
+        <span class="live-badge">LIVE</span>
+        <div class="camera-off" id="camera-off">
+          <span class="big" aria-hidden="true">📷</span>
+          <strong id="camera-off-title">Camera is off</strong>
+          <span id="camera-off-text">Press "Start camera" to begin.</span>
+        </div>
+      </div>
+      <div class="camera-row">
+        <p class="muted small" style="margin:0">Tip: keep both hands and your shoulders inside the picture, in good light.</p>
+        <button class="btn" id="btn-camera" type="button" aria-pressed="true">⏹ Stop camera <kbd>V</kbd></button>
+      </div>
+    </section>
+
+    <section class="card" id="how-card" aria-labelledby="how-title">
+      <h2 id="how-title"><span><span class="icon" aria-hidden="true">💡</span>How it works</span></h2>
+      <ol class="steps">
+        <li><span class="num" aria-hidden="true">📷</span><b>1. Start camera</b><span class="muted small">Your hands get a skeleton drawn on them.</span></li>
+        <li><span class="num" aria-hidden="true">🤟</span><b>2. Sign words</b><span class="muted small">One sign at a time, then a short pause.</span></li>
+        <li><span class="num" aria-hidden="true">🔊</span><b>3. Read and listen</b><span class="muted small">Fix mistakes with Undo, then press Speak.</span></li>
+      </ol>
+      <details>
+        <summary>Signs we know and keyboard shortcuts</summary>
+        <p class="small"><b>The 20 signs:</b> hello, bye, please, thank you, sorry, yes, no, me (I), you, want, need, go, help, eat, drink, water, home, bathroom, what, where.</p>
+        <ul class="small">
+          <li><kbd>S</kbd> speak the sentence</li>
+          <li><kbd>U</kbd> undo the last word</li>
+          <li><kbd>X</kbd> clear the sentence</li>
+          <li><kbd>F</kbd> finish the sentence (moves it to History)</li>
+          <li><kbd>V</kbd> start or stop the camera</li>
+        </ul>
+        <label class="opt"><input type="checkbox" id="opt-keys" checked> Use keyboard shortcuts</label>
+        <label class="opt"><input type="checkbox" id="opt-autospeak"> Speak the sentence automatically when I press Finish</label>
+      </details>
+    </section>
+  </div>
+
+  <!-- ===== right column: sign, sentence, history ===== -->
+  <div class="col">
+    <section class="card" aria-labelledby="sign-title">
+      <h2 id="sign-title"><span><span class="icon" aria-hidden="true">✋</span>Detected sign</span><span class="badge" id="conf-badge">No data</span></h2>
+      <p class="sign-word" id="sign">-</p>
+      <p class="sign-label">current sign</p>
+      <div class="conf-head"><span>Confidence</span><strong id="confidence-text">0%</strong></div>
+      <div class="track">
+        <div id="confidence-bar" role="progressbar" aria-label="Confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+      </div>
+      <div id="status" role="status"><span class="s-icon" aria-hidden="true">⏳</span><span id="status-text">Connecting to the translator...</span></div>
+    </section>
+
+    <section class="card" id="sentence-card" aria-labelledby="sentence-title">
+      <h2 id="sentence-title"><span><span class="icon" aria-hidden="true">💬</span>Sentence</span><span class="badge" id="word-count">0 words</span></h2>
+      <div id="sentence" aria-live="polite" aria-atomic="true"></div>
+      <ul class="chips" id="raw-signs" aria-label="Signs used in this sentence"></ul>
+
+      <p class="section-label" id="sugg-label">Likely next signs</p>
+      <div id="suggestions" role="group" aria-labelledby="sugg-label"><span class="none">No suggestions yet</span></div>
+
+      <div class="actions">
+        <button class="btn primary" id="btn-speak" type="button">🔊 Speak <kbd>S</kbd></button>
+        <button class="btn" id="btn-undo" type="button">↶ Undo <kbd>U</kbd></button>
+        <button class="btn danger" id="btn-clear" type="button">✕ Clear <kbd>X</kbd></button>
+        <button class="btn" id="btn-finish" type="button">✓ Finish <kbd>F</kbd></button>
+        <button class="btn" id="btn-copy" type="button">⧉ Copy</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="history-title">
+      <h2 id="history-title"><span><span class="icon" aria-hidden="true">🕘</span>History</span><span class="badge" id="history-count">0</span></h2>
+      <ul id="history" aria-label="Finished sentences, newest first">
+        <li class="empty">No finished sentences yet. Press Finish to save one.</li>
+      </ul>
+    </section>
   </div>
 </main>
+
+<footer>Prototype for 20 ASL signs (ASL Citizen dataset). It can make mistakes: check the sentence before you speak it.</footer>
+<p class="sr-only" id="announcer" aria-live="assertive"></p>
+
 <script>
-const ws = new WebSocket(`ws://${location.host}/ws`);
-ws.onmessage = (e) => {
-  const d = JSON.parse(e.data), p = d.prediction, c = d.context;
-  document.getElementById('sign').textContent = p.sign;
-  document.getElementById('bar').style.width = (p.confidence*100) + '%';
-  document.getElementById('hint').textContent = p.confidence < 0.6
-    ? `Not sure - did you mean ${p.top3[0][0]} or ${p.top3[1][0]}?` : '';
-  document.getElementById('sentence').textContent = c.sentence;
-  document.getElementById('sugg').textContent = c.suggestions.join(', ') || '-';
-};
-function speak(){ speechSynthesis.speak(new SpeechSynthesisUtterance(document.getElementById('sentence').textContent)); }
+"use strict";
+// ---------------------------------------------------------------
+// Settings and helpers
+// ---------------------------------------------------------------
+const LOW_CONFIDENCE = 0.6;        // same limit the context engine uses
+const NO_DATA_AFTER_MS = 4000;     // no message for this long = "waiting for camera"
+const NICE = { thankyou: "thank you", me: "me (I)" };   // how labels are shown to people
+const nice = (label) => NICE[label] || label;
+const $ = (id) => document.getElementById(id);
+
+let sock = null;
+let connected = false;
+let retryMs = 1000;                // reconnect wait, doubles up to 10 s
+let lastMessageAt = 0;
+let cameraOn = true;
+let localHistory = [];             // used only if the server does not send "history"
+let selectedSuggestion = null;
+let serverSendsHistory = false;   // true once a message contains "history"
+
+// ---------------------------------------------------------------
+// Status area: one place that tells the user what the system is doing
+// kind: "ok" | "warn" | "bad" | "" (neutral)
+// ---------------------------------------------------------------
+function setStatus(kind, icon, text) {
+  const box = $("status");
+  box.className = kind;
+  box.querySelector(".s-icon").textContent = icon;
+  if ($("status-text").textContent !== text) $("status-text").textContent = text;
+}
+
+function setConnection(state) {
+  const pill = $("conn-pill");
+  pill.className = "pill " + (state === "connected" ? "ok" : state === "lost" ? "bad" : "warn");
+  $("conn-text").textContent = state === "connected" ? "Connected" : state === "lost" ? "Disconnected" : "Connecting...";
+}
+
+function announce(text) {           // short message for screen readers
+  $("announcer").textContent = "";
+  setTimeout(() => { $("announcer").textContent = text; }, 50);
+}
+
+// ---------------------------------------------------------------
+// WebSocket: receive messages, send commands (contract 3)
+// ---------------------------------------------------------------
+function connect() {
+  setConnection("connecting");
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  sock = new WebSocket(`${proto}://${location.host}/ws`);
+
+  sock.onopen = () => {
+    connected = true;
+    retryMs = 1000;
+    setConnection("connected");
+    setStatus("", "⏳", "Connected. Waiting for camera... show your hands.");
+  };
+
+  sock.onmessage = (event) => {
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }   // ignore broken messages
+    lastMessageAt = Date.now();
+    render(data);
+  };
+
+  sock.onclose = () => {
+    connected = false;
+    setConnection("lost");
+    setStatus("bad", "⚠", `Connection lost. Reconnecting in ${Math.round(retryMs / 1000)} s...`);
+    setTimeout(connect, retryMs);
+    retryMs = Math.min(retryMs * 2, 10000);
+  };
+}
+
+function send(action) {
+  if (!connected) {
+    setStatus("bad", "⚠", "Not connected yet, so this did not work. Please try again in a moment.");
+    return false;
+  }
+  sock.send(JSON.stringify({ action }));
+  return true;
+}
+
+// Every second: if nothing arrived for a while, say so instead of freezing silently.
+setInterval(() => {
+  if (connected && lastMessageAt && Date.now() - lastMessageAt > NO_DATA_AFTER_MS) {
+    setStatus("", "✋", cameraOn ? "Waiting for camera... no sign seen. Show your hands to the camera."
+                                 : "Camera is off. Press Start camera to continue signing.");
+    $("conf-badge").className = "badge";
+    $("conf-badge").textContent = "No data";
+    $("confidence-bar").className = "";       // grey bar: old value, not a live one
+  }
+}, 1000);
+
+// ---------------------------------------------------------------
+// Show one message: {prediction, context, history}
+// ---------------------------------------------------------------
+function render(data) {
+  const p = data.prediction, c = data.context;
+  if (p) renderPrediction(p);
+  if (c) renderContext(c);
+  if (Array.isArray(data.history)) {
+    serverSendsHistory = true;      // then Finish must not add the sentence a second time
+    renderHistory(data.history);
+  }
+}
+
+function renderPrediction(p) {
+  const pct = Math.round(p.confidence * 100);
+  $("sign").textContent = nice(p.sign);
+  $("confidence-text").textContent = pct + "%";
+  const bar = $("confidence-bar");
+  bar.style.width = pct + "%";
+  bar.setAttribute("aria-valuenow", pct);
+
+  const badge = $("conf-badge");
+  if (p.confidence >= LOW_CONFIDENCE) {
+    bar.className = "ok";
+    badge.className = "badge ok";
+    badge.textContent = p.confidence >= 0.85 ? "✓ High confidence" : "✓ Medium confidence";
+    setStatus("ok", "✓", `Got it: "${nice(p.sign)}".`);
+  } else {
+    bar.className = "warn";
+    badge.className = "badge warn";
+    badge.textContent = "? Not sure";
+    const options = (p.top3 || []).slice(0, 2).map((pair) => `"${nice(pair[0])}"`);
+    const guess = options.length > 1 ? `${options[0]} or ${options[1]}` : options[0] || "that sign";
+    setStatus("warn", "?", `Not sure. Did you mean ${guess}? Please sign it again, a bit slower.`);
+  }
+}
+
+function renderContext(c) {
+  const sentence = $("sentence");
+  if (sentence.textContent !== c.sentence) sentence.textContent = c.sentence;
+  const words = c.sentence.trim() ? c.sentence.trim().split(/\s+/).length : 0;
+  $("word-count").textContent = words + (words === 1 ? " word" : " words");
+
+  const chips = $("raw-signs");
+  chips.replaceChildren(...(c.raw_signs || []).map((s) => {
+    const li = document.createElement("li");
+    li.className = "chip";
+    li.textContent = nice(s);
+    return li;
+  }));
+
+  renderSuggestions(c.suggestions || []);
+  updateButtons();
+}
+
+function renderSuggestions(list) {
+  const box = $("suggestions");
+  const key = list.join(",");
+  if (box.dataset.key === key) return;          // unchanged: keep keyboard focus where it is
+  box.dataset.key = key;
+  if (!list.includes(selectedSuggestion)) selectedSuggestion = null;
+  if (list.length === 0) {
+    box.innerHTML = '<span class="none">No suggestions right now</span>';
+    return;
+  }
+  box.replaceChildren(...list.map((label) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sugg";
+    b.textContent = nice(label);
+    b.setAttribute("aria-pressed", String(label === selectedSuggestion));
+    b.addEventListener("click", () => {
+      selectedSuggestion = selectedSuggestion === label ? null : label;
+      box.querySelectorAll(".sugg").forEach((x) => x.setAttribute("aria-pressed", String(x === b && selectedSuggestion !== null)));
+      if (selectedSuggestion) announce(`Selected ${nice(label)}. Sign it next to add it.`);
+    });
+    return b;
+  }));
+}
+
+function renderHistory(list) {
+  const ul = $("history");
+  $("history-count").textContent = String(list.length);
+  if (ul.dataset.key === JSON.stringify(list)) return;
+  ul.dataset.key = JSON.stringify(list);
+  if (list.length === 0) {
+    ul.innerHTML = '<li class="empty">No finished sentences yet. Press Finish to save one.</li>';
+    return;
+  }
+  ul.replaceChildren(...list.map((text) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = text;
+    const say = document.createElement("button");
+    say.type = "button";
+    say.className = "say";
+    say.textContent = "🔊";
+    say.setAttribute("aria-label", "Speak: " + text);
+    say.addEventListener("click", () => speak(text));
+    li.append(span, say);
+    return li;
+  }));
+}
+
+function currentSentence() { return $("sentence").textContent.trim(); }
+
+function updateButtons() {
+  const empty = currentSentence() === "";
+  $("btn-speak").disabled = empty;
+  $("btn-copy").disabled = empty;
+  $("btn-finish").disabled = empty;
+}
+
+// ---------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------
+function speak(text) {
+  if (!text) return;
+  if (!("speechSynthesis" in window)) {
+    setStatus("bad", "⚠", "This browser cannot speak. Please use Chrome or Edge.");
+    return;
+  }
+  speechSynthesis.cancel();                     // stop anything still speaking
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+
+function undo()  { if (send("undo"))  announce("Last word removed."); }
+function clearSentence() {
+  if (currentSentence() && !confirmClear()) return;
+  if (send("clear")) announce("Sentence cleared.");
+}
+function confirmClear() {
+  // Error prevention without a popup: the first press arms the button, the second press clears.
+  const b = $("btn-clear");
+  if (b.dataset.armed === "1") { b.dataset.armed = ""; b.innerHTML = "✕ Clear <kbd>X</kbd>"; return true; }
+  b.dataset.armed = "1";
+  b.innerHTML = "✕ Press again to clear";
+  announce("Press Clear again to delete the whole sentence.");
+  setTimeout(() => { if (b.dataset.armed) { b.dataset.armed = ""; b.innerHTML = "✕ Clear <kbd>X</kbd>"; } }, 3000);
+  return false;
+}
+function finish() {
+  const text = currentSentence();
+  if (!text) return;
+  if (!send("finish")) return;
+  if ($("opt-autospeak").checked) speak(text);
+  // If the server does not send a history list, keep our own one.
+  if (!serverSendsHistory) { localHistory.unshift(text); renderHistory(localHistory); }
+  announce("Sentence saved to history.");
+}
+async function copyText() {
+  try {
+    await navigator.clipboard.writeText(currentSentence());
+    announce("Sentence copied.");
+    $("btn-copy").textContent = "✓ Copied";
+    setTimeout(() => { $("btn-copy").textContent = "⧉ Copy"; }, 1500);
+  } catch {
+    setStatus("bad", "⚠", "Could not copy. Select the sentence and press Ctrl+C.");
+  }
+}
+
+function toggleCamera() {
+  cameraOn = !cameraOn;
+  const img = $("video"), box = $("camera-box"), btn = $("btn-camera");
+  if (cameraOn) {
+    img.src = "/video?t=" + Date.now();         // new address = new stream
+    box.classList.remove("off");
+  } else {
+    img.src = "data:,";                         // closes the stream, the server releases the webcam
+    $("camera-off-title").textContent = "Camera is off";
+    $("camera-off-text").textContent = 'Press "Start camera" to begin.';
+    box.classList.add("off");
+  }
+  btn.innerHTML = cameraOn ? "⏹ Stop camera <kbd>V</kbd>" : "▶ Start camera <kbd>V</kbd>";
+  btn.setAttribute("aria-pressed", String(cameraOn));
+  $("cam-pill").className = "pill " + (cameraOn ? "ok" : "warn");
+  $("cam-text").textContent = cameraOn ? "Camera on" : "Camera off";
+  announce(cameraOn ? "Camera started." : "Camera stopped.");
+}
+
+$("video").addEventListener("error", () => {
+  if (!cameraOn) return;
+  $("camera-off-title").textContent = "Camera picture not available";
+  $("camera-off-text").textContent = "Is the server running? Press Start camera to try again.";
+  $("camera-box").classList.add("off");
+  cameraOn = false;
+  $("btn-camera").innerHTML = "▶ Start camera <kbd>V</kbd>";
+  $("btn-camera").setAttribute("aria-pressed", "false");
+  $("cam-pill").className = "pill bad";
+  $("cam-text").textContent = "No camera";
+});
+
+$("btn-speak").addEventListener("click", () => speak(currentSentence()));
+$("btn-undo").addEventListener("click", undo);
+$("btn-clear").addEventListener("click", clearSentence);
+$("btn-finish").addEventListener("click", finish);
+$("btn-copy").addEventListener("click", copyText);
+$("btn-camera").addEventListener("click", toggleCamera);
+
+// Keyboard shortcuts (can be switched off in "Signs we know and keyboard shortcuts")
+document.addEventListener("keydown", (e) => {
+  if (!$("opt-keys").checked || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches("input, textarea, select")) return;
+  const k = e.key.toLowerCase();
+  const map = { s: () => speak(currentSentence()), u: undo, x: clearSentence, f: finish, v: toggleCamera };
+  if (map[k]) { e.preventDefault(); map[k](); }
+});
+
+updateButtons();
+connect();
 </script>
 </body>
 </html>

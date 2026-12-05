@@ -3,8 +3,11 @@ numpy<2
 pandas
 pyarrow
 scikit-learn
-mediapipe==0.10.14
+mediapipe==0.10.21        # 0.10.14 was removed from PyPI; 0.10.21 still has mp.solutions (Python 3.9-3.12)
 fastapi
 uvicorn[standard]
 python-dotenv
 pytest
+
+httpx
+remotezip
