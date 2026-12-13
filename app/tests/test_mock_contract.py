@@ -1,4 +1,4 @@
-"""Acceptance tests for the website's data (written by Rabia, the lead).
+﻿"""Acceptance tests for the website's data (written by Rabia, the lead).
 
 The mock stream (app/mock/fake_stream.py) pretends to be the real vision + context parts.
 The real parts will send EXACTLY the same shapes, so if the mock is correct, the website
@@ -73,14 +73,15 @@ def test_mock_sometimes_has_suggestions_and_sometimes_not(items):
 
 
 def test_websocket_endpoint_sends_the_same_shape():
-    """Starts the real web app in memory and reads 2 messages from /ws (needs: pip install httpx)."""
+    """Starts the real web app in memory and reads 2 messages from /ws/mock (needs: pip install httpx)."""
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
     from app.main import app
 
     with TestClient(app) as client:
-        with client.websocket_connect("/ws") as ws:
+        with client.websocket_connect("/ws/mock") as ws:
             for _ in range(2):
                 msg = ws.receive_json()
                 validate_prediction(msg["prediction"])
                 validate_context_output(msg["context"])
+
