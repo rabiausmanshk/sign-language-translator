@@ -14,8 +14,8 @@ from vision.features import preprocess, FEAT_DIM, SEQ_LEN
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MODEL_PATH = PROJECT_ROOT / "outputs" / "baseline_experiment" / "best_model.joblib"
-METADATA_PATH = PROJECT_ROOT / "outputs" / "baseline_experiment" / "model_metadata.json"
+MODEL_PATH = PROJECT_ROOT / "outputs" / "combined_experiment" / "best_model.joblib"
+METADATA_PATH = PROJECT_ROOT / "outputs" / "combined_experiment" / "model_metadata.json"
 
 
 class SignPredictor:
