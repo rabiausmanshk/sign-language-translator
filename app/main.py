@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from app.mock.fake_stream import MockSession, fake_stream
 from app.recognition import SignRecognition
+from app.inference_wrist_relative import SignPredictor as WristRelativePredictor
 from common.config import FLIP_INPUT
 from context.sentence_builder import SentenceBuilder
 from vision.features import frame_from_holistic
@@ -94,8 +95,9 @@ def mjpeg():
         styles = mp.solutions.drawing_styles
         hand_style = styles.get_default_hand_landmarks_style()
 
-        recognition = SignRecognition()
-
+        recognition = SignRecognition(predictor=WristRelativePredictor())
+        lost_hand_frames = 0
+        MAX_LOST_HAND_FRAMES = 8
         with mp_h.Holistic(
             min_detection_confidence=0.5,
             min_tracking_confidence=0.5,
@@ -127,12 +129,17 @@ def mjpeg():
                 )
 
                 if has_hand:
-                    prediction = recognition.add_frame(landmark_frame)
+                     lost_hand_frames = 0
 
-                    if prediction is not None:
-                        prediction_hub.publish(prediction)
+                prediction = recognition.add_frame(landmark_frame)
+
+                if prediction is not None:
+                    prediction_hub.publish(prediction)
                 else:
-                    recognition.reset()
+                 lost_hand_frames += 1
+
+                 if lost_hand_frames > MAX_LOST_HAND_FRAMES:
+                  recognition.reset()
 
                 # Draw the landmarks on the camera image.
                 draw.draw_landmarks(

@@ -1,0 +1,73 @@
+{
+    "model_name": "ExtraTrees",
+    "input_shape": [
+        32,
+        144
+    ],
+    "flattened_features": 4608,
+    "class_names": [
+        "hello",
+        "bye",
+        "please",
+        "thankyou",
+        "sorry",
+        "yes",
+        "no",
+        "me",
+        "you",
+        "want",
+        "need",
+        "go",
+        "help",
+        "eat",
+        "drink",
+        "water",
+        "home",
+        "bathroom",
+        "what",
+        "where"
+    ],
+    "class_to_id": {
+        "hello": 0,
+        "bye": 1,
+        "please": 2,
+        "thankyou": 3,
+        "sorry": 4,
+        "yes": 5,
+        "no": 6,
+        "me": 7,
+        "you": 8,
+        "want": 9,
+        "need": 10,
+        "go": 11,
+        "help": 12,
+        "eat": 13,
+        "drink": 14,
+        "water": 15,
+        "home": 16,
+        "bathroom": 17,
+        "what": 18,
+        "where": 19
+    },
+    "training_sources": {
+        "ASL_Citizen_train": 296,
+        "MS_ASL_train": 485
+    },
+    "total_training_samples": 781,
+    "unique_training_signers": 88,
+    "validation_source": "ASL Citizen validation only",
+    "validation_samples": 75,
+    "selection_metric": "validation_macro_f1",
+    "validation_metrics": {
+        "model": "ExtraTrees",
+        "accuracy": 0.6133333333333333,
+        "macro_precision": 0.5904761904761904,
+        "macro_recall": 0.6024999999999999,
+        "macro_f1": 0.5680769230769231,
+        "weighted_f1": 0.5811762311762311,
+        "training_seconds": 1.3775711059570312
+    },
+    "official_test_loaded": false,
+    "random_state": 42,
+    "ms_asl_thankyou_mapping": "MS-ASL 'thank you' mapped to project label 'thankyou'; provisional equivalence"
+}
