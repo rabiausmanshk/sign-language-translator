@@ -1,0 +1,7 @@
+{
+  "method": "temperature_scaling",
+  "temperature": 0.3114,
+  "eps": 0.001,
+  "fitted_on": "ASL Citizen validation (75 clips, 5 signers); official test not loaded",
+  "model": "candidate_model.joblib"
+}

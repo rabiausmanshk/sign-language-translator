@@ -29,6 +29,38 @@ METADATA_PATH = (
     / "metadata.json"
 )
 
+# Written by: python -m scripts.calibrate_confidence
+CALIBRATION_PATH = (
+    PROJECT_ROOT
+    / "outputs"
+    / "combined_wrist_relative_experiment"
+    / "calibration.json"
+)
+
+
+def load_temperature():
+    """Return (T, eps) from calibration.json, or (None, None) if it is missing."""
+    if not CALIBRATION_PATH.is_file():
+        return None, None
+
+    with CALIBRATION_PATH.open("r", encoding="utf-8") as file:
+        calibration = json.load(file)
+
+    temperature = float(calibration["temperature"])
+
+    if temperature <= 0:
+        raise ValueError("Calibration temperature must be positive.")
+
+    return temperature, float(calibration.get("eps", 1e-3))
+
+
+def apply_temperature(probabilities, temperature, eps):
+    """Turn tree vote shares into calibrated confidences (same winner)."""
+    logits = np.log(probabilities + eps) / temperature
+    logits -= logits.max()
+    exp = np.exp(logits)
+    return exp / exp.sum()
+
 
 def make_wrist_relative_features(X):
     """Append wrist-relative hand coordinates to position features."""
@@ -104,6 +136,9 @@ class SignPredictor:
         if self.model.classes_.tolist() != expected_classes:
             raise ValueError("Candidate model class IDs do not match LABELS.")
 
+        # Without calibration.json the app shows the raw vote share, as before.
+        self.temperature, self.eps = load_temperature()
+
     def predict(self, raw_sequence):
         """Predict from raw landmark frames shaped (T, 144)."""
         sequence = np.asarray(raw_sequence, dtype=np.float32)
@@ -132,6 +167,11 @@ class SignPredictor:
 
         if not np.isfinite(probabilities).all():
             raise ValueError("Model returned non-finite probabilities.")
+
+        if self.temperature is not None:
+            probabilities = apply_temperature(
+                probabilities, self.temperature, self.eps
+            )
 
         top_indices = np.argsort(probabilities)[::-1][:3]
 
