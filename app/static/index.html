@@ -209,7 +209,7 @@
         </div>
       </div>
       <div class="camera-row">
-        <p class="muted small" style="margin:0">Tip: keep both hands and your shoulders inside the picture, in good light.</p>
+        <p class="muted small" style="margin:0">Tip: start with your hands down. Raise them, sign once, then lower them out of the picture. The sign appears when your hands go down.</p>
         <button class="btn" id="btn-camera" type="button" aria-pressed="true">⏹ Stop camera <kbd>V</kbd></button>
       </div>
     </section>
@@ -364,10 +364,10 @@ function send(action) {
 // Every second: if nothing arrived for a while, say so instead of freezing silently.
 setInterval(() => {
   if (connected && lastMessageAt && Date.now() - lastMessageAt > NO_DATA_AFTER_MS) {
-    setStatus("", "✋", cameraOn ? "Waiting for camera... no sign seen. Show your hands to the camera."
+    setStatus("", "✋", cameraOn ? "Ready for the next sign. Raise your hands, sign once, then lower them out of the picture."
                                  : "Camera is off. Press Start camera to continue signing.");
     $("conf-badge").className = "badge";
-    $("conf-badge").textContent = "No data";
+    $("conf-badge").textContent = "Ready";
     $("confidence-bar").className = "";       // grey bar: old value, not a live one
   }
 }, 1000);
