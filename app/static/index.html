@@ -209,7 +209,7 @@
         </div>
       </div>
       <div class="camera-row">
-        <p class="muted small" style="margin:0">Tip: start with your hands down. Raise them, sign once, then lower them out of the picture. The sign appears when your hands go down.</p>
+        <p class="muted small" style="margin:0">Tip: start with your hands down. Raise them, sign once, then lower them out of the picture. The word appears when your hands go down. Keep your hands down for 5 seconds to finish the sentence.</p>
         <button class="btn" id="btn-camera" type="button" aria-pressed="true">⏹ Stop camera <kbd>V</kbd></button>
       </div>
     </section>
@@ -232,7 +232,7 @@
           <li><kbd>V</kbd> start or stop the camera</li>
         </ul>
         <label class="opt"><input type="checkbox" id="opt-keys" checked> Use keyboard shortcuts</label>
-        <label class="opt"><input type="checkbox" id="opt-autospeak"> Speak the sentence automatically when I press Finish</label>
+        <label class="opt"><input type="checkbox" id="opt-autospeak"> Speak the sentence automatically when it is finished</label>
       </details>
     </section>
   </div>
@@ -383,6 +383,14 @@ function render(data) {
     serverSendsHistory = true;      // then Finish must not add the sentence a second time
     renderHistory(data.history);
   }
+  if (data.finished) {              // the server finished the sentence (hands were down)
+    // Keep the finished sentence in view until the next sign starts a new one.
+    $("sentence").textContent = data.finished;
+    $("word-count").textContent = "✓ Finished, saved to History";
+    updateButtons();
+    if ($("opt-autospeak").checked) speak(data.finished);
+    announce("Sentence saved to history.");
+  }
 }
 
 function renderPrediction(p) {
@@ -520,7 +528,8 @@ function finish() {
   const text = currentSentence();
   if (!text) return;
   if (!send("finish")) return;
-  if ($("opt-autospeak").checked) speak(text);
+  // The server answers with the finished sentence; render() speaks it then.
+  if ($("opt-autospeak").checked && !serverSendsHistory) speak(text);
   // If the server does not send a history list, keep our own one.
   if (!serverSendsHistory) { localHistory.unshift(text); renderHistory(localHistory); }
   announce("Sentence saved to history.");
