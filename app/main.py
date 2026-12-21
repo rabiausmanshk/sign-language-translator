@@ -19,9 +19,16 @@ from app.recognition import SignRecognition
 from app.inference_wrist_relative import SignPredictor as WristRelativePredictor
 from common.config import FLIP_INPUT
 from context.sentence_builder import SentenceBuilder
+from context.llm_sentence import make_sentence
 from vision.features import frame_from_holistic
 
 app = FastAPI(title="Sign Language Translator")
+
+# A sentence is finished when no hand has been seen for this long.
+SENTENCE_PAUSE_SECONDS = 5.0
+
+# Updated by the camera loop; read by /ws to know when the hands went down.
+last_hand_seen = {"time": 0.0}
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -130,6 +137,7 @@ def mjpeg():
 
                 if has_hand:
                      lost_hand_frames = 0
+                     last_hand_seen["time"] = time.monotonic()
 
                 prediction = recognition.add_frame(landmark_frame)
 
@@ -218,13 +226,28 @@ async def real_ws(sock: WebSocket):
     """Send real webcam predictions and context updates to the browser."""
     await sock.accept()
 
-    builder = SentenceBuilder()
+    # Sentence ends are handled below (hands down for SENTENCE_PAUSE_SECONDS),
+    # because a whole sign now takes longer than the builder's own pause.
+    builder = SentenceBuilder(pause_seconds=float("inf"))
     last_prediction = None
     send_lock = asyncio.Lock()
 
     async def send(message):
         async with send_lock:
             await sock.send_json(message)
+
+    async def finish_sentence():
+        """Finish the sentence; let the LLM rewrite it if a key is set."""
+        words = list(builder.words)
+        rule_sentence = builder.finish()
+        if not rule_sentence:
+            return ""
+        sentence, source = await asyncio.to_thread(
+            make_sentence, words, rule_sentence
+        )
+        builder.history[-1] = sentence
+        print(f"[sentence] {words} -> {sentence!r} ({source})")
+        return sentence
 
     async def push_predictions():
         nonlocal last_prediction
@@ -240,6 +263,16 @@ async def real_ws(sock: WebSocket):
             )
 
             if prediction is None:
+                # Hands down long enough after some words: finish the sentence.
+                hands_down_for = time.monotonic() - last_hand_seen["time"]
+                if builder.words and hands_down_for > SENTENCE_PAUSE_SECONDS:
+                    finished = await finish_sentence()
+                    await send({
+                        "prediction": last_prediction,
+                        "context": builder.output(),
+                        "history": list(reversed(builder.history)),
+                        "finished": finished,
+                    })
                 continue
 
             last_prediction = prediction
@@ -270,8 +303,14 @@ async def real_ws(sock: WebSocket):
             elif action == "clear":
                 context = builder.clear()
             elif action == "finish":
-                builder.finish()
-                context = builder.output()
+                finished = await finish_sentence()
+                await send({
+                    "prediction": last_prediction,
+                    "context": builder.output(),
+                    "history": list(reversed(builder.history)),
+                    "finished": finished,
+                })
+                continue
             else:
                 continue
 
