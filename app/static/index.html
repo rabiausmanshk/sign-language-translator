@@ -108,7 +108,7 @@
   .camera-box.off .camera-off { display: flex; }
   .camera-box.off #video { visibility: hidden; }
   .live-badge {
-    position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 6px;
+    position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px;
     background: rgba(11,13,20,.6); color: #eef0f5; font-family: var(--mono); font-size: .75rem;
     padding: 4px 8px; border-radius: 6px;
   }
@@ -154,6 +154,16 @@
   #status.ok   { background: var(--ok-soft);   color: var(--ok-text); }   #status.ok .s-icon   { background: var(--ok); }
   #status.warn { background: var(--warn-soft); color: var(--warn-text); } #status.warn .s-icon { background: var(--warn); }
   #status.bad  { background: var(--bad-soft);  color: var(--bad-text); }  #status.bad .s-icon  { background: var(--bad); }
+
+  /* ---------- "which sign did you mean?" (confidence below 50%) ---------- */
+  .ask { margin-top: 12px; padding: 16px; border-radius: 12px; border: 1px solid var(--warn); background: var(--card); }
+  .ask[hidden] { display: none; }
+  .ask-title { margin: 0 0 12px; font-weight: 500; }
+  .ask-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+  .ask-options .btn { justify-content: space-between; }
+  .ask-options .pct { font-family: var(--mono); font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .btn.ghost { margin-top: 8px; width: 100%; border-color: transparent; background: transparent; color: var(--text-2); }
+  .btn.ghost:hover { background: var(--raised); }
 
   /* ---------- sentence ---------- */
   #sentence {
@@ -300,6 +310,7 @@
           <li><kbd>X</kbd> Clear the sentence</li>
           <li><kbd>F</kbd> Finish and move it to history</li>
           <li><kbd>V</kbd> Start or stop the camera</li>
+          <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Pick an answer to "Which sign did you mean?"</li>
         </ul>
         <label class="opt"><input type="checkbox" id="opt-keys" checked> Use keyboard shortcuts</label>
         <label class="opt"><input type="checkbox" id="opt-autospeak"> Speak the sentence automatically when it is finished</label>
@@ -318,6 +329,11 @@
         <div id="confidence-bar" role="progressbar" aria-label="Confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
       </div>
       <div id="status" role="status"><span class="s-icon" aria-hidden="true"></span><span id="status-text">Connecting to the translator...</span></div>
+      <div id="ask" class="ask" hidden>
+        <p class="ask-title" id="ask-title">Which sign did you mean?</p>
+        <div class="ask-options" id="ask-options" role="group" aria-labelledby="ask-title"></div>
+        <button class="btn ghost" id="btn-ask-skip" type="button">None of these, I'll sign again</button>
+      </div>
     </section>
 
     <section class="card" id="sentence-card" aria-labelledby="sentence-title">
@@ -441,7 +457,8 @@ function send(action) {
     setStatus("bad", "⚠", "Not connected yet, so this did not work. Please try again in a moment.");
     return false;
   }
-  sock.send(JSON.stringify({ action }));
+  // action is "undo" etc., or an object like {action: "pick", sign: "water"}
+  sock.send(JSON.stringify(typeof action === "string" ? { action } : action));
   return true;
 }
 
@@ -462,6 +479,7 @@ setInterval(() => {
 function render(data) {
   const p = data.prediction, c = data.context;
   if (p) renderPrediction(p);
+  if ("ask" in data) renderAsk(data.ask, p);
   if (c) renderContext(c);
   if (Array.isArray(data.history)) {
     serverSendsHistory = true;      // then Finish must not add the sentence a second time
@@ -500,6 +518,48 @@ function renderPrediction(p) {
     const guess = options.length > 1 ? `${options[0]} or ${options[1]}` : options[0] || "that sign";
     setStatus("warn", "?", `Not sure. Did you mean ${guess}? Please sign it again, a bit slower.`);
   }
+}
+
+let askOptions = [];
+function renderAsk(ask, p) {
+  // Server sends {"options": [...]} when it is too unsure to guess (below 50%), or null.
+  const box = $("ask");
+  askOptions = ask && Array.isArray(ask.options) ? ask.options : [];
+  if (askOptions.length === 0) { box.hidden = true; return; }
+  const conf = {};
+  for (const [s, c] of (p && p.top3) || []) conf[s] = c;
+  $("ask-options").replaceChildren(...askOptions.map((label, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.innerHTML = `<span><kbd>${i + 1}</kbd> </span>`;
+    b.firstChild.append(nice(label));
+    if (conf[label] != null) {
+      const pct = document.createElement("span");
+      pct.className = "pct";
+      pct.textContent = Math.round(conf[label] * 100) + "%";
+      b.append(pct);
+    }
+    b.addEventListener("click", () => pickSign(label));
+    return b;
+  }));
+  const wasHidden = box.hidden;
+  box.hidden = false;
+  setStatus("warn", "?", "Not sure what you signed, so nothing was added. Pick what you meant below, or sign it again.");
+  $("conf-badge").className = "badge warn";
+  $("conf-badge").textContent = "Please choose";
+  if (wasHidden) announce("Not sure what you signed. Which sign did you mean? " + askOptions.map(nice).join(", ") + ".");
+}
+function pickSign(label) {
+  if (!send({ action: "pick", sign: label })) return;   // see send(): it wraps the action
+  $("ask").hidden = true;
+  setStatus("ok", "", `Added "${nice(label)}". Thank you.`);
+  announce(`Added ${nice(label)}.`);
+}
+function skipAsk() {
+  if (!send({ action: "skip" })) return;
+  $("ask").hidden = true;
+  setStatus("", "", "OK, nothing added. Sign it again, a bit slower.");
 }
 
 function renderContext(c) {
@@ -726,7 +786,10 @@ async function startCamera() {
         minTrackingConfidence: 0.5,
       });
       holistic.onResults(onResults);
-      await holistic.initialize();
+      const slow = setTimeout(() => {
+        $("camera-off-text").textContent = "Still downloading the hand tracker (about 30 MB the first time). On a slow internet connection this can take a minute.";
+      }, 12000);
+      try { await holistic.initialize(); } finally { clearTimeout(slow); }
     }
     camStream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
@@ -745,6 +808,7 @@ async function startCamera() {
   camCanvas.width = camVideo.videoWidth || 640;
   camCanvas.height = camVideo.videoHeight || 480;
   $("camera-box").classList.remove("off");
+  if (!lastMessageAt) setStatus("", "", "Camera is on. Raise your hands, sign once, then lower them.");
   while (cameraOn && camStream) {
     await holistic.send({ image: camVideo });       // calls onResults
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -781,6 +845,7 @@ $("btn-clear").addEventListener("click", clearSentence);
 $("btn-finish").addEventListener("click", finish);
 $("btn-copy").addEventListener("click", copyText);
 $("btn-camera").addEventListener("click", toggleCamera);
+$("btn-ask-skip").addEventListener("click", skipAsk);
 
 // Keyboard shortcuts (can be switched off in "Signs we know and keyboard shortcuts")
 document.addEventListener("keydown", (e) => {
@@ -788,6 +853,7 @@ document.addEventListener("keydown", (e) => {
   if (e.target.matches("input, textarea, select")) return;
   const k = e.key.toLowerCase();
   const map = { s: () => speak(currentSentence()), u: undo, x: clearSentence, f: finish, v: toggleCamera };
+  if (!$("ask").hidden && ["1", "2", "3"].includes(k) && askOptions[+k - 1]) { e.preventDefault(); pickSign(askOptions[+k - 1]); return; }
   if (map[k]) { e.preventDefault(); map[k](); }
 });
 
