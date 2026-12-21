@@ -1,185 +1,73 @@
-﻿"""GUI backend (Kainat). Run from repo root:  uvicorn app.main:app --reload
+"""GUI backend (Kainat). Run from repo root:  uvicorn app.main:app --reload
 Open http://127.0.0.1:8000
-/video = webcam with live skeleton drawn (the Computer Graphics part)
-/ws    = predictions + sentence (fake now, real after integration)
+
+The CAMERA now runs in the browser: the page opens the webcam, runs MediaPipe
+Holistic there (the Computer Graphics skeleton is drawn on the page) and sends
+the 144 landmark numbers of every frame to /ws. This server only cuts the
+frames into signs, runs the sign model, and builds the sentence. Because the
+server never needs a webcam, the same app runs on a laptop and online.
+
+/ws      = landmark frames in, predictions + sentence out
+/ws/mock = fake stream for GUI testing without a camera
+/health  = "ok" (used by the hosting service to see that the app is up)
 """
 import asyncio
 import json
+import math
 import time
-import threading
 from pathlib import Path
 
-import cv2
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from app.mock.fake_stream import MockSession, fake_stream
 from app.recognition import SignRecognition
 from app.inference_wrist_relative import SignPredictor as WristRelativePredictor
-from common.config import FLIP_INPUT
 from context.sentence_builder import SentenceBuilder
 from context.llm_sentence import make_sentence
-from vision.features import frame_from_holistic
+from vision.features import FEAT_DIM
 
 app = FastAPI(title="Sign Language Translator")
 
 # A sentence is finished when no hand has been seen for this long.
 SENTENCE_PAUSE_SECONDS = 5.0
 
-# Updated by the camera loop; read by /ws to know when the hands went down.
-last_hand_seen = {"time": 0.0}
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-class PredictionHub:
-    """Share the newest camera prediction safely with WebSocket clients."""
-
-    def __init__(self):
-        self.condition = threading.Condition()
-        self.version = 0
-        self.prediction = None
-
-    def publish(self, prediction):
-        with self.condition:
-            self.prediction = prediction
-            self.version += 1
-            self.condition.notify_all()
-
-    def current_version(self):
-        with self.condition:
-            return self.version
-
-    def wait_for_update(self, last_version, timeout=0.5):
-        with self.condition:
-            self.condition.wait_for(
-                lambda: self.version > last_version,
-                timeout=timeout,
-            )
-
-            if self.version <= last_version:
-                return last_version, None
-
-            return self.version, self.prediction
+_predictor = None
 
 
-prediction_hub = PredictionHub()
+def get_predictor():
+    """Load the sign model once and share it between all visitors."""
+    global _predictor
+    if _predictor is None:
+        _predictor = WristRelativePredictor()
+    return _predictor
+
+
+def frame_from_json(values):
+    """144 numbers from the browser (null = not detected) -> float32 array with NaN."""
+    if not isinstance(values, list) or len(values) != FEAT_DIM:
+        return None
+    try:
+        return np.array(
+            [math.nan if v is None else float(v) for v in values],
+            dtype=np.float32,
+        )
+    except (TypeError, ValueError):
+        return None
+
 
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
 
 
-# ---------- /video: camera + skeleton as MJPEG ----------
-
-def _jpeg_part(frame):
-    _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-    return b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + buf.tobytes() + b"\r\n"
-
-
-def _message_frame(text):
-    """A dark 640x480 picture with a message, used when there is no camera."""
-    frame = np.full((480, 640, 3), 30, dtype=np.uint8)
-    cv2.putText(frame, text, (40, 230), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (240, 240, 240), 2, cv2.LINE_AA)
-    cv2.putText(frame, "Check that no other app is using the webcam.", (40, 275),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (180, 180, 180), 1, cv2.LINE_AA)
-    return frame
-
-
-
-def mjpeg():
-    cap = cv2.VideoCapture(0)
-    try:
-        if not cap.isOpened():
-            while True:
-                yield _jpeg_part(_message_frame("No camera found"))
-                time.sleep(1)
-
-        import mediapipe as mp
-
-        mp_h = mp.solutions.holistic
-        draw = mp.solutions.drawing_utils
-        styles = mp.solutions.drawing_styles
-        hand_style = styles.get_default_hand_landmarks_style()
-
-        recognition = SignRecognition(predictor=WristRelativePredictor())
-        lost_hand_frames = 0
-        MAX_LOST_HAND_FRAMES = 8
-        with mp_h.Holistic(
-            min_detection_confidence=0.5,
-            min_tracking_confidence=0.5,
-        ) as holo:
-
-            while True:
-                ok, frame = cap.read()
-
-                if not ok:
-                    yield _jpeg_part(
-                        _message_frame("Camera stopped sending pictures")
-                    )
-                    break
-
-                if FLIP_INPUT:
-                    frame = cv2.flip(frame, 1)
-
-                res = holo.process(
-                    cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                )
-
-                # Extract the 144 landmark features.
-                landmark_frame = frame_from_holistic(res)
-
-                # Accept either one or both detected hands.
-                has_hand = (
-                    res.left_hand_landmarks is not None
-                    or res.right_hand_landmarks is not None
-                )
-
-                if has_hand:
-                     lost_hand_frames = 0
-                     last_hand_seen["time"] = time.monotonic()
-
-                prediction = recognition.add_frame(landmark_frame)
-
-                if prediction is not None:
-                    prediction_hub.publish(prediction)
-                else:
-                 lost_hand_frames += 1
-
-                 if lost_hand_frames > MAX_LOST_HAND_FRAMES:
-                  recognition.reset()
-
-                # Draw the landmarks on the camera image.
-                draw.draw_landmarks(
-                    frame, res.pose_landmarks, mp_h.POSE_CONNECTIONS
-                )
-                draw.draw_landmarks(
-                    frame, res.left_hand_landmarks,
-                    mp_h.HAND_CONNECTIONS, hand_style
-                )
-                draw.draw_landmarks(
-                    frame, res.right_hand_landmarks,
-                    mp_h.HAND_CONNECTIONS, hand_style
-                )
-
-                show = frame if FLIP_INPUT else cv2.flip(frame, 1)
-
-                if not has_hand:
-                    cv2.putText(
-                        show, "Show your hands", (16, 36),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.9, (0, 200, 255), 2, cv2.LINE_AA
-                    )
-
-                yield _jpeg_part(show)
-
-    finally:
-        cap.release() # runs when the browser closes the stream (Stop camera)
-
-
-@app.get("/video")
-def video():
-    return StreamingResponse(mjpeg(), media_type="multipart/x-mixed-replace; boundary=frame")
+@app.get("/health")
+def health():
+    return PlainTextResponse("ok")
 
 
 # ---------- /ws: JSON messages to the page, commands back from the page ----------
@@ -221,20 +109,33 @@ async def ws(sock: WebSocket):
             t.cancel()
 
 
+
+
 @app.websocket("/ws")
 async def real_ws(sock: WebSocket):
-    """Send real webcam predictions and context updates to the browser."""
+    """Landmark frames in; predictions, sentence and history out."""
     await sock.accept()
 
-    # Sentence ends are handled below (hands down for SENTENCE_PAUSE_SECONDS),
-    # because a whole sign now takes longer than the builder's own pause.
+    recognition = SignRecognition(predictor=await asyncio.to_thread(get_predictor))
+    # Sentence ends are handled by the timer below (hands down for
+    # SENTENCE_PAUSE_SECONDS), because a whole sign takes longer than the
+    # builder's own pause.
     builder = SentenceBuilder(pause_seconds=float("inf"))
-    last_prediction = None
+    state = {"last_prediction": None, "last_hand": time.monotonic()}
     send_lock = asyncio.Lock()
 
     async def send(message):
         async with send_lock:
             await sock.send_json(message)
+
+    def message(extra=None, context=None):
+        data = {
+            "prediction": state["last_prediction"],
+            "context": context if context is not None else builder.output(),
+            "history": list(reversed(builder.history)),
+        }
+        data.update(extra or {})
+        return data
 
     async def finish_sentence():
         """Finish the sentence; let the LLM rewrite it if a key is set."""
@@ -249,42 +150,31 @@ async def real_ws(sock: WebSocket):
         print(f"[sentence] {words} -> {sentence!r} ({source})")
         return sentence
 
-    async def push_predictions():
-        nonlocal last_prediction
-
-        # Start from the current version so old predictions are not replayed.
-        version = prediction_hub.current_version()
-
+    async def sentence_timer():
+        """Hands down long enough after some words: finish the sentence."""
         while True:
-            version, prediction = await asyncio.to_thread(
-                prediction_hub.wait_for_update,
-                version,
-                0.5,
-            )
+            await asyncio.sleep(0.5)
+            hands_down_for = time.monotonic() - state["last_hand"]
+            if builder.words and hands_down_for > SENTENCE_PAUSE_SECONDS:
+                finished = await finish_sentence()
+                await send(message({"finished": finished}))
 
-            if prediction is None:
-                # Hands down long enough after some words: finish the sentence.
-                hands_down_for = time.monotonic() - last_hand_seen["time"]
-                if builder.words and hands_down_for > SENTENCE_PAUSE_SECONDS:
-                    finished = await finish_sentence()
-                    await send({
-                        "prediction": last_prediction,
-                        "context": builder.output(),
-                        "history": list(reversed(builder.history)),
-                        "finished": finished,
-                    })
-                continue
+    async def handle_frame(values):
+        frame = frame_from_json(values)
+        if frame is None:
+            return
+        if not np.isnan(frame[:126]).all():
+            state["last_hand"] = time.monotonic()
 
-            last_prediction = prediction
-            context = builder.add(prediction)
+        prediction = await asyncio.to_thread(recognition.add_frame, frame)
+        if prediction is None:
+            return
 
-            await send({
-                "prediction": prediction,
-                "context": context,
-                "history": list(reversed(builder.history)),
-            })
+        state["last_prediction"] = prediction
+        context = builder.add(prediction)
+        await send(message(context=context))
 
-    async def read_commands():
+    async def read_messages():
         while True:
             raw = await sock.receive_text()
 
@@ -296,33 +186,25 @@ async def real_ws(sock: WebSocket):
             if not isinstance(data, dict):
                 continue
 
+            if "frame" in data:
+                await handle_frame(data["frame"])
+                continue
+
             action = data.get("action")
 
             if action == "undo":
-                context = builder.undo()
+                await send(message(context=builder.undo()))
             elif action == "clear":
-                context = builder.clear()
+                await send(message(context=builder.clear()))
             elif action == "finish":
                 finished = await finish_sentence()
-                await send({
-                    "prediction": last_prediction,
-                    "context": builder.output(),
-                    "history": list(reversed(builder.history)),
-                    "finished": finished,
-                })
-                continue
-            else:
-                continue
-
-            await send({
-                "prediction": last_prediction,
-                "context": context,
-                "history": list(reversed(builder.history)),
-            })
+                await send(message({"finished": finished}))
+            elif action == "camera_off":
+                recognition.reset()
 
     tasks = [
-        asyncio.create_task(push_predictions()),
-        asyncio.create_task(read_commands()),
+        asyncio.create_task(read_messages()),
+        asyncio.create_task(sentence_timer()),
     ]
 
     try:

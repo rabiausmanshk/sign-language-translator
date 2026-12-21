@@ -2,7 +2,7 @@
 numpy<2
 pandas
 pyarrow
-scikit-learn
+scikit-learn==1.9.1       # saved models were made with 1.9.1; 1.10 cannot load them
 mediapipe==0.10.21        # 0.10.14 was removed from PyPI; 0.10.21 still has mp.solutions (Python 3.9-3.12)
 fastapi
 uvicorn[standard]

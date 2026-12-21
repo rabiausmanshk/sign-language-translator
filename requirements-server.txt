@@ -1,0 +1,9 @@
+# Only what the ONLINE server needs (Render). MediaPipe runs in the browser,
+# so no mediapipe / opencv here. Laptop development still uses requirements.txt.
+numpy<2
+scikit-learn==1.9.1       # the saved models were made with 1.9.1; 1.10 cannot load them
+joblib
+fastapi
+uvicorn[standard]
+python-dotenv
+httpx

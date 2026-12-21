@@ -199,13 +199,13 @@
   <div class="col">
     <section class="card" aria-labelledby="cam-title">
       <h2 id="cam-title"><span><span class="icon" aria-hidden="true">📷</span>Camera</span></h2>
-      <div class="camera-box" id="camera-box">
-        <img id="video" src="/video" alt="Live camera picture with the detected hand and arm skeleton drawn on top">
+      <div class="camera-box off" id="camera-box">
+        <img id="video" alt="Live camera picture with the detected hand and arm skeleton drawn on top">
         <span class="live-badge">LIVE</span>
         <div class="camera-off" id="camera-off">
           <span class="big" aria-hidden="true">📷</span>
-          <strong id="camera-off-title">Camera is off</strong>
-          <span id="camera-off-text">Press "Start camera" to begin.</span>
+          <strong id="camera-off-title">Starting the camera...</strong>
+          <span id="camera-off-text">Your browser may ask for permission to use the camera.</span>
         </div>
       </div>
       <div class="camera-row">
@@ -279,7 +279,11 @@
 <footer>Prototype for 20 ASL signs (ASL Citizen dataset). It can make mistakes: check the sentence before you speak it.</footer>
 <p class="sr-only" id="announcer" aria-live="assertive"></p>
 
+<!-- MediaPipe Holistic for the browser (same model family as the Python training code) -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/holistic.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
 <script>
+const MEDIAPIPE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/";
 "use strict";
 // ---------------------------------------------------------------
 // Settings and helpers
@@ -545,14 +549,139 @@ async function copyText() {
   }
 }
 
+// ---------------------------------------------------------------
+// Camera: runs in the browser. MediaPipe Holistic finds the hands and
+// arms here, draws the skeleton (Computer Graphics part) and sends the
+// 144 landmark numbers of every frame to the server.
+// ---------------------------------------------------------------
+const POSE_IDS = [11, 12, 13, 14, 15, 16];   // shoulders, elbows, wrists (same as vision/features.py)
+const camVideo = document.createElement("video");
+camVideo.playsInline = true;
+camVideo.muted = true;
+const camCanvas = document.createElement("canvas");
+const camCtx = camCanvas.getContext("2d");
+let camStream = null;
+let holistic = null;
+let shownUrl = null;
+let encoding = false;
+
+function landmarkFrame(r) {
+  const out = [];
+  const add = (points, ids) => {
+    for (const i of ids) {
+      const p = points ? points[i] : null;
+      out.push(p ? p.x : null, p ? p.y : null, p ? p.z : null);
+    }
+  };
+  const hand = [...Array(21).keys()];
+  add(r.leftHandLandmarks, hand);
+  add(r.rightHandLandmarks, hand);
+  add(r.poseLandmarks, POSE_IDS);
+  return out;
+}
+
+function drawResults(r) {
+  const w = camCanvas.width, h = camCanvas.height;
+  camCtx.save();
+  camCtx.setTransform(-1, 0, 0, 1, w, 0);          // mirror, like a selfie
+  camCtx.drawImage(r.image, 0, 0, w, h);
+  if (r.poseLandmarks) {
+    drawConnectors(camCtx, r.poseLandmarks, POSE_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
+    drawLandmarks(camCtx, r.poseLandmarks, { color: "#ff3b30", lineWidth: 1, radius: 3 });
+  }
+  for (const hand of [r.leftHandLandmarks, r.rightHandLandmarks]) {
+    if (!hand) continue;
+    drawConnectors(camCtx, hand, HAND_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
+    drawLandmarks(camCtx, hand, { color: "#ff3b30", fillColor: "#ffcc00", lineWidth: 1, radius: 4 });
+  }
+  camCtx.restore();
+  if (!r.leftHandLandmarks && !r.rightHandLandmarks) {
+    camCtx.font = "bold 24px system-ui, sans-serif";
+    camCtx.fillStyle = "#ffc800";
+    camCtx.fillText("Show your hands", 16, 36);
+  }
+  if (encoding) return;                              // skip a picture if the last one is still being made
+  encoding = true;
+  camCanvas.toBlob((blob) => {
+    encoding = false;
+    if (!blob || !cameraOn) return;
+    const url = URL.createObjectURL(blob);
+    $("video").src = url;
+    if (shownUrl) URL.revokeObjectURL(shownUrl);
+    shownUrl = url;
+  }, "image/jpeg", 0.8);
+}
+
+function onResults(r) {
+  if (!cameraOn) return;
+  drawResults(r);
+  if (connected) sock.send(JSON.stringify({ frame: landmarkFrame(r) }));
+}
+
+function showCameraProblem(title, text) {
+  $("camera-off-title").textContent = title;
+  $("camera-off-text").textContent = text;
+  $("camera-box").classList.add("off");
+  cameraOn = false;
+  $("btn-camera").innerHTML = "▶ Start camera <kbd>V</kbd>";
+  $("btn-camera").setAttribute("aria-pressed", "false");
+  $("cam-pill").className = "pill bad";
+  $("cam-text").textContent = "No camera";
+}
+
+async function startCamera() {
+  try {
+    if (typeof Holistic === "undefined") throw new Error("tracker");
+    if (!holistic) {
+      $("camera-off-title").textContent = "Loading the hand tracker...";
+      $("camera-off-text").textContent = "The first time this takes a few seconds.";
+      holistic = new Holistic({ locateFile: (file) => MEDIAPIPE_URL + file });
+      holistic.setOptions({                 // same settings as the Python training code
+        modelComplexity: 1,
+        smoothLandmarks: true,
+        refineFaceLandmarks: false,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+      holistic.onResults(onResults);
+      await holistic.initialize();
+    }
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
+    });
+  } catch (err) {
+    if (err && err.message === "tracker") {
+      showCameraProblem("Hand tracker could not load", "Check the internet connection and reload the page.");
+    } else {
+      showCameraProblem("Camera picture not available",
+        "Allow camera access in the browser (camera icon in the address bar), then press Start camera.");
+    }
+    return;
+  }
+  camVideo.srcObject = camStream;
+  await camVideo.play();
+  camCanvas.width = camVideo.videoWidth || 640;
+  camCanvas.height = camVideo.videoHeight || 480;
+  $("camera-box").classList.remove("off");
+  while (cameraOn && camStream) {
+    await holistic.send({ image: camVideo });       // calls onResults
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
+function stopCamera() {
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());   // camera light goes off
+  camStream = null;
+  if (connected) sock.send(JSON.stringify({ action: "camera_off" }));
+}
+
 function toggleCamera() {
   cameraOn = !cameraOn;
-  const img = $("video"), box = $("camera-box"), btn = $("btn-camera");
+  const box = $("camera-box"), btn = $("btn-camera");
   if (cameraOn) {
-    img.src = "/video?t=" + Date.now();         // new address = new stream
-    box.classList.remove("off");
+    startCamera();
   } else {
-    img.src = "data:,";                         // closes the stream, the server releases the webcam
+    stopCamera();
     $("camera-off-title").textContent = "Camera is off";
     $("camera-off-text").textContent = 'Press "Start camera" to begin.';
     box.classList.add("off");
@@ -563,18 +692,6 @@ function toggleCamera() {
   $("cam-text").textContent = cameraOn ? "Camera on" : "Camera off";
   announce(cameraOn ? "Camera started." : "Camera stopped.");
 }
-
-$("video").addEventListener("error", () => {
-  if (!cameraOn) return;
-  $("camera-off-title").textContent = "Camera picture not available";
-  $("camera-off-text").textContent = "Is the server running? Press Start camera to try again.";
-  $("camera-box").classList.add("off");
-  cameraOn = false;
-  $("btn-camera").innerHTML = "▶ Start camera <kbd>V</kbd>";
-  $("btn-camera").setAttribute("aria-pressed", "false");
-  $("cam-pill").className = "pill bad";
-  $("cam-text").textContent = "No camera";
-});
 
 $("btn-speak").addEventListener("click", () => speak(currentSentence()));
 $("btn-undo").addEventListener("click", undo);
@@ -594,6 +711,7 @@ document.addEventListener("keydown", (e) => {
 
 updateButtons();
 connect();
+startCamera();
 </script>
 </body>
 </html>
