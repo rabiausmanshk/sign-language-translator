@@ -322,6 +322,18 @@ label.opt input {
 .camera-box.off .camera-off { display: flex; }
 .camera-box.off #video { visibility: hidden; }
 
+/* ADDED: mirror like a selfie; the skeleton layer sits exactly on top of the video */
+#video, #skeleton { transform: scaleX(-1); }
+#skeleton {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.camera-box.off #skeleton { visibility: hidden; }
+
 .live-badge {
   position: absolute;
   top: 12px;
@@ -801,10 +813,10 @@ kbd {
 
     <!-- ADDED: starts "off" until the browser camera is running (the picture is drawn by the script below, not by /video) -->
     <div class="camera-box off" id="camera-box">
-      <img
-        id="video"
-        alt="Live camera picture with the detected hand and arm skeleton drawn on top"
-      >
+      <!-- ADDED: the live camera plays directly (smooth), the skeleton is drawn on a layer above it -->
+      <video id="video" autoplay muted playsinline
+        aria-label="Live camera picture with the detected hand and arm skeleton drawn on top"></video>
+      <canvas id="skeleton" aria-hidden="true"></canvas>
 
       <span class="live-badge">Live</span>
 
@@ -1489,15 +1501,11 @@ async function copyText() {
 
 const MEDIAPIPE_URL = "/static/mediapipe/";
 const POSE_IDS = [11, 12, 13, 14, 15, 16];   // shoulders, elbows, wrists (same as vision/features.py)
-const camVideo = document.createElement("video");
-camVideo.playsInline = true;
-camVideo.muted = true;
-const camCanvas = document.createElement("canvas");
+const camVideo = $("video");                 // the live picture on the page
+const camCanvas = $("skeleton");             // transparent layer with the skeleton
 const camCtx = camCanvas.getContext("2d");
 let camStream = null;
 let holistic = null;
-let shownUrl = null;
-let encoding = false;
 
 function landmarkFrame(r) {
   const out = [];
@@ -1515,10 +1523,11 @@ function landmarkFrame(r) {
 }
 
 function drawResults(r) {
+  // Only the skeleton is drawn here. The camera picture itself is the <video>,
+  // so it stays smooth even when the hand tracker is slower than the camera.
+  // (The layer is mirrored by CSS, like the video.)
   const w = camCanvas.width, h = camCanvas.height;
-  camCtx.save();
-  camCtx.setTransform(-1, 0, 0, 1, w, 0);          // mirror, like a selfie
-  camCtx.drawImage(r.image, 0, 0, w, h);
+  camCtx.clearRect(0, 0, w, h);
   if (r.poseLandmarks) {
     drawConnectors(camCtx, r.poseLandmarks, POSE_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
     drawLandmarks(camCtx, r.poseLandmarks, { color: "#ffffff", fillColor: "#a7cdb8", lineWidth: 1, radius: 3 });
@@ -1528,28 +1537,26 @@ function drawResults(r) {
     drawConnectors(camCtx, hand, HAND_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
     drawLandmarks(camCtx, hand, { color: "#ffffff", fillColor: "#f0cb85", lineWidth: 1, radius: 4 });
   }
-  camCtx.restore();
   if (!r.leftHandLandmarks && !r.rightHandLandmarks) {
+    camCtx.save();
+    camCtx.setTransform(-1, 0, 0, 1, w, 0);         // undo the CSS mirror so the text reads normally
     camCtx.font = "600 22px Figtree, system-ui, sans-serif";
     camCtx.fillStyle = "#f0cb85";
     camCtx.textAlign = "right";
-    camCtx.fillText("Show your hands", w - 16, 36);   // right side, so the Live label does not cover it
-    camCtx.textAlign = "left";
+    camCtx.fillText("Show your hands", w - 16, 36);  // right side, so the Live label does not cover it
+    camCtx.restore();
   }
-  if (encoding) return;                              // skip a picture if the last one is still being made
-  encoding = true;
-  camCanvas.toBlob((blob) => {
-    encoding = false;
-    if (!blob || !cameraOn) return;
-    const url = URL.createObjectURL(blob);
-    $("video").src = url;
-    if (shownUrl) URL.revokeObjectURL(shownUrl);
-    shownUrl = url;
-  }, "image/jpeg", 0.8);
 }
+
+let trackedCount = 0;                         // ADDED: how many pictures the tracker handles per second
+setInterval(() => {
+  if (trackedCount) console.log(`[camera] hand tracker: ${(trackedCount / 5).toFixed(1)} pictures per second`);
+  trackedCount = 0;
+}, 5000);
 
 function onResults(r) {
   if (!cameraOn) return;
+  trackedCount++;
   drawResults(r);
   if (connected) sock.send(JSON.stringify({ frame: landmarkFrame(r) }));
 }
@@ -1641,6 +1648,8 @@ async function startCamera() {
 function stopCamera() {
   if (camStream) camStream.getTracks().forEach((t) => t.stop());   // camera light goes off
   camStream = null;
+  camVideo.srcObject = null;
+  camCtx.clearRect(0, 0, camCanvas.width, camCanvas.height);
   if (connected) sock.send(JSON.stringify({ action: "camera_off" }));
 }
 
