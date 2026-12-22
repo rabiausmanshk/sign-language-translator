@@ -36,6 +36,15 @@ SENTENCE_PAUSE_SECONDS = 5.0
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+
+@app.middleware("http")
+async def cache_mediapipe(request, call_next):
+    """The MediaPipe files (about 30 MB) never change: let the browser keep them for a year."""
+    response = await call_next(request)
+    if request.url.path.startswith("/static/mediapipe/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
+
 _predictor = None
 
 

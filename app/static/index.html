@@ -5,555 +5,1377 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign Language Translator</title>
 <meta name="description" content="Live ASL sign recognition that builds sentences and speaks them aloud.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+
 <style>
-  /* ---------- colours (all text pairs pass WCAG AA contrast) ---------- */
-  :root {
-    --bg: #eef1f8; --bg2: #f6f0fa; --card: #ffffff; --line: #dde2ec;
-    --text: #111827; --muted: #4b5563;
-    --accent: #4338ca; --on-accent: #ffffff; --accent-soft: #e0e7ff;
-    --ok: #15803d; --ok-soft: #dcfce7; --ok-text: #14532d;
-    --warn: #b45309; --warn-soft: #fef3c7; --warn-text: #78350f;
-    --bad: #b91c1c; --bad-soft: #fee2e2; --bad-text: #7f1d1d;
-    --idle: #6b7280; --idle-soft: #f3f4f6;
-    --focus: #f59e0b; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b1120; --bg2: #111827; --card: #1a2335; --line: #2c3a52;
-      --text: #f1f5f9; --muted: #cbd5e1;
-      --accent: #a5b4fc; --on-accent: #0b1120; --accent-soft: #273357;
-      --ok: #4ade80; --ok-soft: #14321f; --ok-text: #bbf7d0;
-      --warn: #fbbf24; --warn-soft: #3a2a0a; --warn-text: #fde68a;
-      --bad: #f87171; --bad-soft: #3b1515; --bad-text: #fecaca;
-      --idle: #94a3b8; --idle-soft: #1f2a3d;
-      --focus: #fcd34d; --shadow: none;
-    }
-  }
+/* =========================================================
+   SIGN LANGUAGE TRANSLATOR  -  Version 2 (two-tone)
+   Left: deep sage workspace for camera and readout.
+   Right: warm ivory workspace for the sentence and history.
+   Full-window layout. Type: Figtree + Newsreader.
+   ========================================================= */
 
-  /* ---------- layout ---------- */
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; color: var(--text);
-    font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: linear-gradient(135deg, var(--bg), var(--bg2));
-  }
-  .skip { position: absolute; left: -999px; top: 8px; background: var(--accent); color: var(--on-accent); padding: 8px 12px; border-radius: 8px; z-index: 10; }
-  .skip:focus { left: 8px; }
-  header {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-    max-width: 1180px; margin: 0 auto; padding: 20px 16px 4px;
-  }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .logo {
-    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-    background: var(--accent); color: var(--on-accent); font-size: 1.5rem;
-  }
-  h1 { font-size: 1.35rem; margin: 0; }
-  .tagline { margin: 0; color: var(--muted); font-size: .95rem; }
-  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
-    font-size: .85rem; font-weight: 600; border: 1px solid var(--line); background: var(--card);
-  }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); }
-  .pill.ok  { background: var(--ok-soft);  color: var(--ok-text);  border-color: transparent; } .pill.ok .dot  { background: var(--ok); }
-  .pill.bad { background: var(--bad-soft); color: var(--bad-text); border-color: transparent; } .pill.bad .dot { background: var(--bad); }
-  .pill.warn{ background: var(--warn-soft);color: var(--warn-text);border-color: transparent; } .pill.warn .dot{ background: var(--warn); }
+:root {
+  color-scheme: dark;
 
-  main {
-    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px;
-    max-width: 1180px; margin: 0 auto; padding: 16px;
-  }
-  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  @media (max-width: 860px) {
-    main { grid-template-columns: minmax(0, 1fr); }
-    .col { display: contents; }                 /* on phones: camera, sign, sentence, history, then help */
-    #how-card { order: 5; }
-  }
+  /* Deep sage zone (header, camera side) */
+  --bg: #2b3a34;
+  --top: #25322d;
+  --stage: #33443d;
+  --surface: #3a4c44;
+  --raised: #41554c;
+  --line: #44574e;
+  --line-strong: #5d7268;
 
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
-  .card h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 1.05rem; margin: 0 0 12px; }
-  .card h2 .icon { margin-right: 6px; }
-  .muted { color: var(--muted); }
-  .small { font-size: .9rem; }
+  --text: #f2f5f0;
+  --muted: #c4d0c8;
 
-  /* ---------- camera ---------- */
-  .camera-box {
-    position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden;
-    background: #111827; display: grid; place-items: center;
-  }
-  #video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .camera-off {
-    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
-    gap: 6px; text-align: center; color: #e5e7eb; padding: 16px; background: #111827;
-  }
-  .camera-off .big { font-size: 2.6rem; }
-  .camera-box.off .camera-off { display: flex; }
-  .camera-box.off #video { visibility: hidden; }
-  .live-badge {
-    position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.65); color: #fff;
-    font-size: .8rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
-  }
-  .live-badge::before { content: "●"; color: #f87171; margin-right: 5px; }
-  .camera-box.off .live-badge { display: none; }
-  .camera-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  --accent: #a7cdb8;
+  --accent-strong: #c2e2d0;
+  --on-accent: #13201a;
+  --accent-tint: #40544b;
 
-  /* ---------- detected sign ---------- */
-  .sign-word { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 800; text-align: center; margin: 4px 0 2px; letter-spacing: .01em; word-break: break-word; }
-  .sign-label { text-align: center; color: var(--muted); margin: 0 0 12px; font-size: .9rem; }
-  .conf-head { display: flex; justify-content: space-between; align-items: center; font-size: .95rem; margin-bottom: 6px; }
-  .badge { font-size: .8rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--idle-soft); color: var(--muted); }
-  .badge.ok { background: var(--ok-soft); color: var(--ok-text); }
-  .badge.warn { background: var(--warn-soft); color: var(--warn-text); }
-  .track { height: 14px; border-radius: 7px; background: var(--idle-soft); border: 1px solid var(--line); overflow: hidden; }
-  #confidence-bar { height: 100%; width: 0%; background: var(--idle); border-radius: 7px; transition: width .3s ease, background-color .3s; }
-  #confidence-bar.ok { background: var(--ok); }
-  #confidence-bar.warn {           /* stripes = "not sure" also without colour */
-    background: var(--warn) repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 8px, transparent 8px 16px);
-  }
-  #status {
-    display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 10px 12px; border-radius: 10px;
-    background: var(--idle-soft); color: var(--text); font-weight: 600; min-height: 2.8rem;
-  }
-  #status .s-icon { font-size: 1.15rem; line-height: 1.3; }
-  #status.ok   { background: var(--ok-soft);   color: var(--ok-text); }
-  #status.warn { background: var(--warn-soft); color: var(--warn-text); }
-  #status.bad  { background: var(--bad-soft);  color: var(--bad-text); }
+  --ok: #9fdcb4;
+  --ok-tint: #2c4a39;
+  --warn: #f0cb85;
+  --warn-tint: #4b4125;
+  --bad: #f4b2aa;
+  --bad-tint: #52322f;
+  --idle: #9fb0a6;
+  --idle-tint: #3e4f47;
 
-  /* ---------- sentence ---------- */
-  #sentence {
-    font-size: clamp(1.4rem, 3.4vw, 1.9rem); font-weight: 700; min-height: 4.2rem; padding: 12px 14px;
-    border: 2px dashed var(--line); border-radius: 12px; word-break: break-word;
-  }
-  #sentence:empty::before { content: "Your sentence will appear here..."; color: var(--muted); font-weight: 400; font-style: italic; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
-  .chip { font-size: .85rem; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--text); }
-  .section-label { margin: 14px 0 6px; font-weight: 700; font-size: .95rem; }
-  #suggestions { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; align-items: center; }
-  #suggestions .none { color: var(--muted); font-size: .95rem; }
-  .sugg {
-    min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 600;
-    border: 2px solid var(--accent); background: transparent; color: var(--text);
-  }
-  .sugg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  --focus: #f0c878;
 
-  /* ---------- buttons ---------- */
-  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 16px; }
-  .btn {
-    min-height: 46px; padding: 10px 14px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer;
-    border: 2px solid var(--line); background: var(--card); color: var(--text);
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  --sans: "Figtree", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --serif: "Newsreader", "Georgia", "Times New Roman", serif;
+}
+
+/* Warm ivory zone (sentence column and help menu) */
+.side,
+.menu-panel {
+  color-scheme: light;
+
+  --bg: #f6f4ee;
+  --surface: #ffffff;
+  --raised: #eceee6;
+  --line: #e0e4d9;
+  --line-strong: #c3cbbd;
+
+  --text: #242b28;
+  --muted: #56615b;
+
+  --accent: #3e5f53;
+  --accent-strong: #2f4b41;
+  --on-accent: #ffffff;
+  --accent-tint: #e4ebe5;
+
+  --ok: #2c6646;
+  --ok-tint: #e0eee5;
+  --warn: #84560f;
+  --warn-tint: #f6ebd5;
+  --bad: #8c3a35;
+  --bad-tint: #f5e2df;
+  --idle: #7d887f;
+  --idle-tint: #ebede6;
+
+  --focus: #8a5a0b;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--top);
+  color: var(--text);
+  font: 400 1rem/1.5 var(--sans);
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+  top: 8px;
+  z-index: 50;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 4px;
+}
+.skip:focus { left: 8px; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+h1, h2, p { margin: 0; }
+
+/* ---------- App frame ---------- */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  padding: 14px 24px;
+  background: var(--top);
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  font: 500 1.4rem/1.2 var(--serif);
+  letter-spacing: 0.005em;
+  margin-right: auto;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idle);
+  flex: none;
+}
+.pill.ok   { color: var(--ok); }
+.pill.ok .dot   { background: var(--ok); }
+.pill.warn { color: var(--warn); }
+.pill.warn .dot { background: var(--warn); }
+.pill.bad  { color: var(--bad); }
+.pill.bad .dot  { background: var(--bad); }
+
+/* Help menu */
+
+.menu { position: relative; }
+
+.menu summary {
+  list-style: none;
+  min-height: 42px;
+  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 500;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary:hover {
+  background: var(--raised);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.menu[open] summary { background: var(--raised); border-color: var(--accent); }
+
+.menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 30;
+  width: min(440px, 92vw);
+  max-height: 78vh;
+  overflow: auto;
+  padding: 22px 24px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: 0 16px 40px rgba(10, 18, 14, 0.4);
+}
+
+.menu-panel h2 { font: 600 1rem/1.3 var(--sans); margin-bottom: 8px; }
+.menu-panel p, .menu-panel li { font-size: 0.92rem; color: var(--muted); }
+.menu-panel p { margin-bottom: 10px; }
+.menu-panel ol, .menu-panel ul { margin: 0 0 14px; padding-left: 20px; }
+.menu-panel li { padding: 2px 0; }
+.menu-panel b { color: var(--text); font-weight: 600; }
+.menu-panel hr { border: 0; border-top: 1px solid var(--line-strong); margin: 14px 0; }
+
+label.opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+label.opt:hover { background: var(--raised); }
+label.opt input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ---------- Workspace ---------- */
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 480px);
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  gap: 18px;
+  background: var(--stage);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ---------- Camera ---------- */
+
+.camera-box {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  background: #1c2622;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.camera-box:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 22px rgba(10, 18, 14, 0.35);
+}
+
+#video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.camera-off {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  background: #1c2622;
+}
+.camera-off strong { font: 500 1.4rem/1.3 var(--serif); }
+.camera-off span { color: var(--muted); font-size: 0.95rem; }
+
+.camera-box.off .camera-off { display: flex; }
+.camera-box.off #video { visibility: hidden; }
+
+.live-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 4px;
+  background: rgba(28, 38, 34, 0.85);
+  border: 1px solid var(--line-strong);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.live-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ee8c82;
+}
+.camera-box.off .live-badge { display: none; }
+
+/* ---------- Readout strip ---------- */
+
+.readout {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "sign conf cam"
+    "status status status";
+  align-items: end;
+  gap: 14px 28px;
+}
+
+.r-sign { grid-area: sign; min-width: 0; }
+.r-conf { grid-area: conf; min-width: 0; }
+#btn-camera { grid-area: cam; align-self: end; }
+#status { grid-area: status; }
+
+.sign-word {
+  font: 500 clamp(2.4rem, 4.4vw, 3.4rem)/1.05 var(--serif);
+  letter-spacing: -0.01em;
+  word-break: break-word;
+}
+.r-label { margin-top: 4px; color: var(--muted); font-size: 0.85rem; }
+
+.conf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 0.92rem;
+}
+.conf-head .left { display: flex; align-items: baseline; gap: 12px; }
+.conf-head strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: var(--idle-tint);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.badge.ok   { background: var(--ok-tint);   color: var(--ok); }
+.badge.warn { background: var(--warn-tint); color: var(--warn); }
+
+.track {
+  position: relative;
+  height: 9px;
+  border-radius: 3px;
+  background: #28352f;
+  border: 1px solid var(--line-strong);
+}
+.track::after {
+  content: "";
+  position: absolute;
+  left: 60%;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.55;
+}
+
+#confidence-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 2px;
+  background: var(--idle);
+  transition: width 0.25s ease, background 0.2s ease;
+}
+#confidence-bar.ok   { background: var(--ok); }
+#confidence-bar.warn { background: var(--warn); }
+
+#status {
+  padding: 11px 14px;
+  border-left: 4px solid var(--idle);
+  border-radius: 0 4px 4px 0;
+  background: var(--idle-tint);
+  font-size: 0.95rem;
+  font-weight: 500;
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+#status.ok   { border-color: var(--ok);   background: var(--ok-tint); }
+#status.warn { border-color: var(--warn); background: var(--warn-tint); }
+#status.bad  { border-color: var(--bad);  background: var(--bad-tint); }
+
+/* ---------- Sentence column ---------- */
+
+#sentence-card {
+  padding: 22px 26px 24px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.sec-head h2 { font: 600 1rem/1.3 var(--sans); }
+
+#sentence {
+  min-height: 120px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font: 400 clamp(1.6rem, 2.4vw, 2.1rem)/1.35 var(--serif);
+  word-break: break-word;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#sentence:hover {
+  border-color: var(--accent);
+  box-shadow: 0 2px 10px rgba(36, 43, 40, 0.08);
+}
+#sentence:empty::before {
+  content: "Your sentence will appear here.";
+  color: var(--muted);
+  font: 400 1rem/1.5 var(--sans);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chip {
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.section-label {
+  margin: 18px 0 8px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+#suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+#suggestions .none { color: var(--muted); font-size: 0.92rem; }
+
+.sugg {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent-strong);
+  font: 500 0.95rem var(--sans);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.sugg:hover { background: var(--accent-tint); transform: translateY(-1px); }
+.sugg:active { transform: none; }
+.sugg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.btn {
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: 500 0.95rem var(--sans);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+.side .btn { background: var(--surface); }
+
+.btn:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(10, 18, 14, 0.18);
+}
+.btn:active:not(:disabled) { transform: none; box-shadow: none; }
+
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.side .btn.primary { background: var(--accent); }
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.btn.danger { color: var(--bad); }
+.btn.danger:hover:not(:disabled) { background: var(--bad-tint); border-color: var(--bad); }
+
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+kbd {
+  font: 500 0.75rem/1.2 var(--sans);
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  opacity: 0.7;
+}
+
+/* ---------- History (scrolls inside its own area) ---------- */
+
+.history-sec {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 26px 0;
+}
+.history-sec .sec-head { flex: none; }
+
+#history {
+  flex: 1;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  margin: 0 -10px;
+  padding: 0 10px 18px;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+#history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 10px;
+  margin: 0 -10px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 4px;
+  font: 400 1.1rem/1.4 var(--serif);
+  transition: background 0.15s ease;
+}
+#history li:not(.empty):hover { background: var(--raised); }
+#history li.empty {
+  justify-content: flex-start;
+  color: var(--muted);
+  font: 400 0.95rem/1.5 var(--sans);
+  border-bottom: 0;
+  margin: 0;
+  padding: 10px 0;
+}
+#history .say {
+  flex: none;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: 500 0.85rem var(--sans);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+#history .say:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---------- Large screens: lock to window height ---------- */
+
+@media (min-width: 1000px) and (min-height: 660px) {
+  .app { height: 100vh; height: 100dvh; }
+  .workspace { overflow: hidden; }
+  .stage { overflow: hidden; }
+  .side { overflow: hidden; }
+}
+
+/* ---------- Tablet and phone: single column ---------- */
+
+@media (max-width: 999px), (max-height: 659px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .stage { padding: 16px; }
+  .camera-box { flex: none; aspect-ratio: 4 / 3; min-height: 0; }
+  #sentence-card { padding: 18px 16px 20px; }
+  .history-sec { padding: 18px 16px 8px; min-height: 0; }
+  #history { max-height: 340px; }
+  .top { padding: 12px 16px; }
+}
+
+@media (max-width: 640px) {
+  .readout {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "sign cam"
+      "conf conf"
+      "status status";
+    align-items: center;
   }
-  .btn:hover { border-color: var(--accent); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .btn.danger { color: var(--bad); border-color: currentColor; }
-  .btn:disabled { opacity: .55; cursor: not-allowed; }
-  kbd { font: .75rem ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: .8; }
-  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .menu-panel { position: fixed; left: 4vw; right: 4vw; top: 64px; width: auto; }
+}
 
-  /* ---------- history ---------- */
-  #history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  #history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--idle-soft); }
-  #history li.empty { justify-content: center; color: var(--muted); font-style: italic; }
-  #history .say { min-height: 40px; min-width: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font-size: 1rem; }
+@media (max-width: 420px) {
+  .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
-  /* ---------- help ---------- */
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-  .steps li { text-align: center; }
-  .steps .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); font-size: 1.2rem; margin-bottom: 6px; }
-  .steps b { display: block; }
-  @media (max-width: 520px) { .steps { grid-template-columns: minmax(0, 1fr); } }
-  details { margin-top: 14px; }
-  summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; gap: 8px; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  summary::before { content: "▸"; transition: transform .2s; }
-  details[open] summary::before { transform: rotate(90deg); }
-  details ul { margin: 6px 0 0; padding-left: 20px; }
-  label.opt { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 44px; }
-  label.opt input { width: 20px; height: 20px; }
-  footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 8px 16px 24px; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .btn:hover:not(:disabled),
+  .sugg:hover,
+  .menu summary:hover { transform: none; }
+}
 </style>
 </head>
+
 <body>
+
 <a class="skip" href="#sentence-card">Skip to the sentence</a>
 
-<header>
-  <div class="brand">
-    <div class="logo" aria-hidden="true">🤟</div>
-    <div>
-      <h1>Sign Language Translator</h1>
-      <p class="tagline">Sign in front of the camera. We build the sentence and say it out loud.</p>
-    </div>
-  </div>
+<div class="app">
+
+<header class="top">
+  <h1>Sign Language Translator</h1>
+
   <div class="pills">
-    <span class="pill" id="conn-pill"><span class="dot" aria-hidden="true"></span><span id="conn-text">Connecting...</span></span>
-    <span class="pill ok" id="cam-pill"><span class="dot" aria-hidden="true"></span><span id="cam-text">Camera on</span></span>
-    <span class="pill">20 ASL signs</span>
+    <span class="pill" id="conn-pill">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="conn-text">Connecting...</span>
+    </span>
+
+    <span class="pill ok" id="cam-pill">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="cam-text">Camera on</span>
+    </span>
+
+    <span class="pill static">20 ASL signs</span>
   </div>
+
+  <details class="menu" id="menu">
+    <summary>Help and settings</summary>
+
+    <div class="menu-panel">
+      <h2>How to use it</h2>
+      <ol>
+        <li><b>Start the camera.</b> A skeleton is drawn over your hands.</li>
+        <li><b>Sign one word at a time.</b> Pause briefly between signs.</li>
+        <li><b>Check, then speak.</b> Fix mistakes with Undo, then press Speak.</li>
+      </ol>
+      <p>
+        Start with your hands down. Raise them, sign once, then lower them
+        out of the picture. The sign appears when your hands go down.
+      </p>
+
+      <hr>
+
+      <h2>Settings</h2>
+      <label class="opt">
+        <input type="checkbox" id="opt-keys" checked>
+        Use keyboard shortcuts
+      </label>
+      <label class="opt">
+        <input type="checkbox" id="opt-autospeak">
+        Speak the sentence automatically when I press Finish
+      </label>
+
+      <hr>
+
+      <h2>Keyboard shortcuts</h2>
+      <ul>
+        <li><kbd>S</kbd> speak the sentence</li>
+        <li><kbd>U</kbd> undo the last word</li>
+        <li><kbd>X</kbd> clear the sentence</li>
+        <li><kbd>F</kbd> finish the sentence and move it to History</li>
+        <li><kbd>V</kbd> start or stop the camera</li>
+      </ul>
+
+      <h2>The 20 signs</h2>
+      <p>
+        hello, bye, please, thank you, sorry, yes, no, me (I),
+        you, want, need, go, help, eat, drink, water, home,
+        bathroom, what, where.
+      </p>
+
+      <p>
+        Prototype using the ASL Citizen dataset. It can make mistakes,
+        so check the sentence before you speak it.
+      </p>
+    </div>
+  </details>
 </header>
 
-<main>
-  <!-- ===== left column: camera + how it works ===== -->
-  <div class="col">
-    <section class="card" aria-labelledby="cam-title">
-      <h2 id="cam-title"><span><span class="icon" aria-hidden="true">📷</span>Camera</span></h2>
-      <div class="camera-box off" id="camera-box">
-        <img id="video" alt="Live camera picture with the detected hand and arm skeleton drawn on top">
-        <span class="live-badge">LIVE</span>
-        <div class="camera-off" id="camera-off">
-          <span class="big" aria-hidden="true">📷</span>
-          <strong id="camera-off-title">Starting the camera...</strong>
-          <span id="camera-off-text">Your browser may ask for permission to use the camera.</span>
+<main class="workspace">
+
+  <!-- CAMERA AND READOUT -->
+
+  <section class="stage" aria-labelledby="cam-title">
+    <h2 class="sr-only" id="cam-title">Camera and recognition</h2>
+
+    <!-- ADDED: starts "off" until the browser camera is running (the picture is drawn by the script below, not by /video) -->
+    <div class="camera-box off" id="camera-box">
+      <img
+        id="video"
+        alt="Live camera picture with the detected hand and arm skeleton drawn on top"
+      >
+
+      <span class="live-badge">Live</span>
+
+      <div class="camera-off" id="camera-off">
+        <strong id="camera-off-title">Starting the camera...</strong>
+        <span id="camera-off-text">Your browser may ask for permission to use the camera.</span>
+      </div>
+    </div>
+
+    <div class="readout">
+      <div class="r-sign">
+        <p class="sign-word" id="sign">-</p>
+        <p class="r-label">Current recognized sign</p>
+      </div>
+
+      <div class="r-conf">
+        <div class="conf-head">
+          <span class="left">
+            <span>Model confidence</span>
+            <strong id="confidence-text">0%</strong>
+          </span>
+          <span class="badge" id="conf-badge">No data</span>
+        </div>
+
+        <div class="track">
+          <div
+            id="confidence-bar"
+            role="progressbar"
+            aria-label="Confidence"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          ></div>
         </div>
       </div>
-      <div class="camera-row">
-        <p class="muted small" style="margin:0">Tip: start with your hands down. Raise them, sign once, then lower them out of the picture. The word appears when your hands go down. Keep your hands down for 5 seconds to finish the sentence.</p>
-        <button class="btn" id="btn-camera" type="button" aria-pressed="true">⏹ Stop camera <kbd>V</kbd></button>
+
+      <button class="btn" id="btn-camera" type="button" aria-pressed="true">
+        Stop camera <kbd>V</kbd>
+      </button>
+
+      <div id="status" role="status">
+        <span id="status-text">Connecting to the translator...</span>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="card" id="how-card" aria-labelledby="how-title">
-      <h2 id="how-title"><span><span class="icon" aria-hidden="true">💡</span>How it works</span></h2>
-      <ol class="steps">
-        <li><span class="num" aria-hidden="true">📷</span><b>1. Start camera</b><span class="muted small">Your hands get a skeleton drawn on them.</span></li>
-        <li><span class="num" aria-hidden="true">🤟</span><b>2. Sign words</b><span class="muted small">One sign at a time, then a short pause.</span></li>
-        <li><span class="num" aria-hidden="true">🔊</span><b>3. Read and listen</b><span class="muted small">Fix mistakes with Undo, then press Speak.</span></li>
-      </ol>
-      <details>
-        <summary>Signs we know and keyboard shortcuts</summary>
-        <p class="small"><b>The 20 signs:</b> hello, bye, please, thank you, sorry, yes, no, me (I), you, want, need, go, help, eat, drink, water, home, bathroom, what, where.</p>
-        <ul class="small">
-          <li><kbd>S</kbd> speak the sentence</li>
-          <li><kbd>U</kbd> undo the last word</li>
-          <li><kbd>X</kbd> clear the sentence</li>
-          <li><kbd>F</kbd> finish the sentence (moves it to History)</li>
-          <li><kbd>V</kbd> start or stop the camera</li>
-        </ul>
-        <label class="opt"><input type="checkbox" id="opt-keys" checked> Use keyboard shortcuts</label>
-        <label class="opt"><input type="checkbox" id="opt-autospeak"> Speak the sentence automatically when it is finished</label>
-      </details>
-    </section>
-  </div>
+  <!-- SENTENCE AND HISTORY -->
 
-  <!-- ===== right column: sign, sentence, history ===== -->
-  <div class="col">
-    <section class="card" aria-labelledby="sign-title">
-      <h2 id="sign-title"><span><span class="icon" aria-hidden="true">✋</span>Detected sign</span><span class="badge" id="conf-badge">No data</span></h2>
-      <p class="sign-word" id="sign">-</p>
-      <p class="sign-label">current sign</p>
-      <div class="conf-head"><span>Confidence</span><strong id="confidence-text">0%</strong></div>
-      <div class="track">
-        <div id="confidence-bar" role="progressbar" aria-label="Confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+  <aside class="side">
+
+    <section id="sentence-card" aria-labelledby="sentence-title">
+      <div class="sec-head">
+        <h2 id="sentence-title">Your sentence</h2>
+        <span class="badge" id="word-count">0 words</span>
       </div>
-      <div id="status" role="status"><span class="s-icon" aria-hidden="true">⏳</span><span id="status-text">Connecting to the translator...</span></div>
-    </section>
 
-    <section class="card" id="sentence-card" aria-labelledby="sentence-title">
-      <h2 id="sentence-title"><span><span class="icon" aria-hidden="true">💬</span>Sentence</span><span class="badge" id="word-count">0 words</span></h2>
       <div id="sentence" aria-live="polite" aria-atomic="true"></div>
+
       <ul class="chips" id="raw-signs" aria-label="Signs used in this sentence"></ul>
 
       <p class="section-label" id="sugg-label">Likely next signs</p>
-      <div id="suggestions" role="group" aria-labelledby="sugg-label"><span class="none">No suggestions yet</span></div>
+
+      <div id="suggestions" role="group" aria-labelledby="sugg-label">
+        <span class="none">No suggestions yet</span>
+      </div>
 
       <div class="actions">
-        <button class="btn primary" id="btn-speak" type="button">🔊 Speak <kbd>S</kbd></button>
-        <button class="btn" id="btn-undo" type="button">↶ Undo <kbd>U</kbd></button>
-        <button class="btn danger" id="btn-clear" type="button">✕ Clear <kbd>X</kbd></button>
-        <button class="btn" id="btn-finish" type="button">✓ Finish <kbd>F</kbd></button>
-        <button class="btn" id="btn-copy" type="button">⧉ Copy</button>
+        <button class="btn primary" id="btn-speak" type="button">Speak <kbd>S</kbd></button>
+        <button class="btn" id="btn-undo" type="button">Undo <kbd>U</kbd></button>
+        <button class="btn danger" id="btn-clear" type="button">Clear <kbd>X</kbd></button>
+        <button class="btn" id="btn-finish" type="button">Finish <kbd>F</kbd></button>
+        <button class="btn" id="btn-copy" type="button">Copy</button>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="history-title">
-      <h2 id="history-title"><span><span class="icon" aria-hidden="true">🕘</span>History</span><span class="badge" id="history-count">0</span></h2>
+    <section class="history-sec" aria-labelledby="history-title">
+      <div class="sec-head">
+        <h2 id="history-title">History</h2>
+        <span class="badge" id="history-count">0</span>
+      </div>
+
       <ul id="history" aria-label="Finished sentences, newest first">
         <li class="empty">No finished sentences yet. Press Finish to save one.</li>
       </ul>
     </section>
-  </div>
+
+  </aside>
+
 </main>
 
-<footer>Prototype for 20 ASL signs (ASL Citizen dataset). It can make mistakes: check the sentence before you speak it.</footer>
+</div>
+
 <p class="sr-only" id="announcer" aria-live="assertive"></p>
 
-<!-- MediaPipe Holistic for the browser (same model family as the Python training code) -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/holistic.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+<!-- ADDED: MediaPipe Holistic runs in the browser (same version as before), served by our own server so it starts fast -->
+<script src="/static/mediapipe/holistic.js"></script>
+<script src="/static/mediapipe/drawing_utils.js"></script>
+
 <script>
-const MEDIAPIPE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/";
 "use strict";
+
 // ---------------------------------------------------------------
 // Settings and helpers
 // ---------------------------------------------------------------
-const LOW_CONFIDENCE = 0.6;        // same limit the context engine uses
-const NO_DATA_AFTER_MS = 4000;     // no message for this long = "waiting for camera"
-const NICE = { thankyou: "thank you", me: "me (I)" };   // how labels are shown to people
+
+const LOW_CONFIDENCE = 0.6;
+const NO_DATA_AFTER_MS = 4000;
+
+const NICE = {
+  thankyou: "thank you",
+  me: "me (I)"
+};
+
 const nice = (label) => NICE[label] || label;
 const $ = (id) => document.getElementById(id);
 
 let sock = null;
 let connected = false;
-let retryMs = 1000;                // reconnect wait, doubles up to 10 s
+let retryMs = 1000;
 let lastMessageAt = 0;
 let cameraOn = true;
-let localHistory = [];             // used only if the server does not send "history"
+let localHistory = [];
 let selectedSuggestion = null;
-let serverSendsHistory = false;   // true once a message contains "history"
+let serverSendsHistory = false;
 
 // ---------------------------------------------------------------
-// Status area: one place that tells the user what the system is doing
-// kind: "ok" | "warn" | "bad" | "" (neutral)
+// Status area
 // ---------------------------------------------------------------
-function setStatus(kind, icon, text) {
-  const box = $("status");
-  box.className = kind;
-  box.querySelector(".s-icon").textContent = icon;
-  if ($("status-text").textContent !== text) $("status-text").textContent = text;
+
+// The first argument is the status kind: "", "ok", "warn" or "bad".
+// The second argument (an old icon) is kept so existing calls still work.
+function setStatus(kind, _icon, text) {
+  $("status").className = kind;
+
+  if ($("status-text").textContent !== text) {
+    $("status-text").textContent = text;
+  }
 }
 
 function setConnection(state) {
   const pill = $("conn-pill");
-  pill.className = "pill " + (state === "connected" ? "ok" : state === "lost" ? "bad" : "warn");
-  $("conn-text").textContent = state === "connected" ? "Connected" : state === "lost" ? "Disconnected" : "Connecting...";
+
+  pill.className =
+    "pill " +
+    (state === "connected"
+      ? "ok"
+      : state === "lost"
+      ? "bad"
+      : "warn");
+
+  $("conn-text").textContent =
+    state === "connected"
+      ? "Connected"
+      : state === "lost"
+      ? "Disconnected"
+      : "Connecting...";
 }
 
-function announce(text) {           // short message for screen readers
+function announce(text) {
   $("announcer").textContent = "";
-  setTimeout(() => { $("announcer").textContent = text; }, 50);
+
+  setTimeout(() => {
+    $("announcer").textContent = text;
+  }, 50);
 }
 
 // ---------------------------------------------------------------
-// WebSocket: receive messages, send commands (contract 3)
+// WebSocket connection
 // ---------------------------------------------------------------
+
 function connect() {
   setConnection("connecting");
+
   const proto = location.protocol === "https:" ? "wss" : "ws";
+
   sock = new WebSocket(`${proto}://${location.host}/ws`);
 
   sock.onopen = () => {
     connected = true;
     retryMs = 1000;
+
     setConnection("connected");
-    setStatus("", "⏳", "Connected. Waiting for camera... show your hands.");
+
+    setStatus(
+      "",
+      "",
+      "Connected. Waiting for camera... show your hands."
+    );
   };
 
   sock.onmessage = (event) => {
     let data;
-    try { data = JSON.parse(event.data); } catch { return; }   // ignore broken messages
+
+    try {
+      data = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+
     lastMessageAt = Date.now();
     render(data);
   };
 
   sock.onclose = () => {
     connected = false;
+
     setConnection("lost");
-    setStatus("bad", "⚠", `Connection lost. Reconnecting in ${Math.round(retryMs / 1000)} s...`);
+
+    setStatus(
+      "bad",
+      "",
+      `Connection lost. Reconnecting in ${Math.round(retryMs / 1000)} s...`
+    );
+
     setTimeout(connect, retryMs);
+
     retryMs = Math.min(retryMs * 2, 10000);
   };
 }
 
 function send(action) {
   if (!connected) {
-    setStatus("bad", "⚠", "Not connected yet, so this did not work. Please try again in a moment.");
+    setStatus(
+      "bad",
+      "",
+      "Not connected yet, so this did not work. Please try again in a moment."
+    );
+
     return false;
   }
+
   sock.send(JSON.stringify({ action }));
+
   return true;
 }
 
-// Every second: if nothing arrived for a while, say so instead of freezing silently.
+// ---------------------------------------------------------------
+// No-data monitoring
+// ---------------------------------------------------------------
+
 setInterval(() => {
-  if (connected && lastMessageAt && Date.now() - lastMessageAt > NO_DATA_AFTER_MS) {
-    setStatus("", "✋", cameraOn ? "Ready for the next sign. Raise your hands, sign once, then lower them out of the picture."
-                                 : "Camera is off. Press Start camera to continue signing.");
+  if (
+    connected &&
+    lastMessageAt &&
+    Date.now() - lastMessageAt > NO_DATA_AFTER_MS
+  ) {
+    setStatus(
+      "",
+      "",
+      cameraOn
+        ? "Ready for the next sign. Raise your hands, sign once, then lower them out of the picture."
+        : "Camera is off. Press Start camera to continue signing."
+    );
+
     $("conf-badge").className = "badge";
     $("conf-badge").textContent = "Ready";
-    $("confidence-bar").className = "";       // grey bar: old value, not a live one
+    $("confidence-bar").className = "";
   }
 }, 1000);
 
 // ---------------------------------------------------------------
-// Show one message: {prediction, context, history}
+// Render incoming server messages
 // ---------------------------------------------------------------
+
 function render(data) {
-  const p = data.prediction, c = data.context;
+  const p = data.prediction;
+  const c = data.context;
+
   if (p) renderPrediction(p);
   if (c) renderContext(c);
+
   if (Array.isArray(data.history)) {
-    serverSendsHistory = true;      // then Finish must not add the sentence a second time
+    serverSendsHistory = true;
     renderHistory(data.history);
   }
-  if (data.finished) {              // the server finished the sentence (hands were down)
-    // Keep the finished sentence in view until the next sign starts a new one.
+
+  // ADDED: the server finishes the sentence itself after the hands are down for 5 s
+  if (data.finished) {
     $("sentence").textContent = data.finished;
-    $("word-count").textContent = "✓ Finished, saved to History";
+    $("word-count").textContent = "Finished, saved to History";
     updateButtons();
-    if ($("opt-autospeak").checked) speak(data.finished);
     announce("Sentence saved to history.");
   }
 }
 
+// ---------------------------------------------------------------
+// Recognition display
+// ---------------------------------------------------------------
+
 function renderPrediction(p) {
   const pct = Math.round(p.confidence * 100);
+
   $("sign").textContent = nice(p.sign);
   $("confidence-text").textContent = pct + "%";
+
   const bar = $("confidence-bar");
+
   bar.style.width = pct + "%";
   bar.setAttribute("aria-valuenow", pct);
 
   const badge = $("conf-badge");
+
   if (p.confidence >= LOW_CONFIDENCE) {
     bar.className = "ok";
     badge.className = "badge ok";
-    badge.textContent = p.confidence >= 0.85 ? "✓ High confidence" : "✓ Medium confidence";
-    setStatus("ok", "✓", `Got it: "${nice(p.sign)}".`);
+
+    badge.textContent =
+      p.confidence >= 0.85
+        ? "High confidence"
+        : "Recognized";
+
+    setStatus("ok", "", `Got it: "${nice(p.sign)}".`);
+
   } else {
     bar.className = "warn";
     badge.className = "badge warn";
-    badge.textContent = "? Not sure";
-    const options = (p.top3 || []).slice(0, 2).map((pair) => `"${nice(pair[0])}"`);
-    const guess = options.length > 1 ? `${options[0]} or ${options[1]}` : options[0] || "that sign";
-    setStatus("warn", "?", `Not sure. Did you mean ${guess}? Please sign it again, a bit slower.`);
+    badge.textContent = "Low confidence";
+
+    const options = (p.top3 || [])
+      .slice(0, 2)
+      .map((pair) => `"${nice(pair[0])}"`);
+
+    const guess =
+      options.length > 1
+        ? `${options[0]} or ${options[1]}`
+        : options[0] || "that sign";
+
+    setStatus(
+      "warn",
+      "",
+      `Not sure. Did you mean ${guess}? Please sign it again, a bit slower.`
+    );
   }
 }
 
+// ---------------------------------------------------------------
+// Context and sentence rendering
+// ---------------------------------------------------------------
+
 function renderContext(c) {
   const sentence = $("sentence");
-  if (sentence.textContent !== c.sentence) sentence.textContent = c.sentence;
-  const words = c.sentence.trim() ? c.sentence.trim().split(/\s+/).length : 0;
-  $("word-count").textContent = words + (words === 1 ? " word" : " words");
+
+  if (sentence.textContent !== c.sentence) {
+    sentence.textContent = c.sentence;
+  }
+
+  const words = c.sentence.trim()
+    ? c.sentence.trim().split(/\s+/).length
+    : 0;
+
+  $("word-count").textContent =
+    words + (words === 1 ? " word" : " words");
 
   const chips = $("raw-signs");
-  chips.replaceChildren(...(c.raw_signs || []).map((s) => {
-    const li = document.createElement("li");
-    li.className = "chip";
-    li.textContent = nice(s);
-    return li;
-  }));
+
+  chips.replaceChildren(
+    ...(c.raw_signs || []).map((s) => {
+      const li = document.createElement("li");
+
+      li.className = "chip";
+      li.textContent = nice(s);
+
+      return li;
+    })
+  );
 
   renderSuggestions(c.suggestions || []);
   updateButtons();
 }
 
+// ---------------------------------------------------------------
+// Suggestions
+// ---------------------------------------------------------------
+
 function renderSuggestions(list) {
   const box = $("suggestions");
   const key = list.join(",");
-  if (box.dataset.key === key) return;          // unchanged: keep keyboard focus where it is
+
+  if (box.dataset.key === key) return;
+
   box.dataset.key = key;
-  if (!list.includes(selectedSuggestion)) selectedSuggestion = null;
+
+  if (!list.includes(selectedSuggestion)) {
+    selectedSuggestion = null;
+  }
+
   if (list.length === 0) {
-    box.innerHTML = '<span class="none">No suggestions right now</span>';
+    box.innerHTML =
+      '<span class="none">No suggestions right now</span>';
+
     return;
   }
-  box.replaceChildren(...list.map((label) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "sugg";
-    b.textContent = nice(label);
-    b.setAttribute("aria-pressed", String(label === selectedSuggestion));
-    b.addEventListener("click", () => {
-      selectedSuggestion = selectedSuggestion === label ? null : label;
-      box.querySelectorAll(".sugg").forEach((x) => x.setAttribute("aria-pressed", String(x === b && selectedSuggestion !== null)));
-      if (selectedSuggestion) announce(`Selected ${nice(label)}. Sign it next to add it.`);
-    });
-    return b;
-  }));
+
+  box.replaceChildren(
+    ...list.map((label) => {
+      const b = document.createElement("button");
+
+      b.type = "button";
+      b.className = "sugg";
+      b.textContent = nice(label);
+
+      b.setAttribute(
+        "aria-pressed",
+        String(label === selectedSuggestion)
+      );
+
+      b.addEventListener("click", () => {
+        selectedSuggestion =
+          selectedSuggestion === label ? null : label;
+
+        box.querySelectorAll(".sugg").forEach((x) => {
+          x.setAttribute(
+            "aria-pressed",
+            String(x === b && selectedSuggestion !== null)
+          );
+        });
+
+        if (selectedSuggestion) {
+          announce(
+            `Selected ${nice(label)}. Sign it next to add it.`
+          );
+        }
+      });
+
+      return b;
+    })
+  );
 }
+
+// ---------------------------------------------------------------
+// History
+// ---------------------------------------------------------------
 
 function renderHistory(list) {
   const ul = $("history");
+
   $("history-count").textContent = String(list.length);
+
   if (ul.dataset.key === JSON.stringify(list)) return;
+
   ul.dataset.key = JSON.stringify(list);
+
   if (list.length === 0) {
-    ul.innerHTML = '<li class="empty">No finished sentences yet. Press Finish to save one.</li>';
+    ul.innerHTML =
+      '<li class="empty">No finished sentences yet. Press Finish to save one.</li>';
+
     return;
   }
-  ul.replaceChildren(...list.map((text) => {
-    const li = document.createElement("li");
-    const span = document.createElement("span");
-    span.textContent = text;
-    const say = document.createElement("button");
-    say.type = "button";
-    say.className = "say";
-    say.textContent = "🔊";
-    say.setAttribute("aria-label", "Speak: " + text);
-    say.addEventListener("click", () => speak(text));
-    li.append(span, say);
-    return li;
-  }));
+
+  ul.replaceChildren(
+    ...list.map((text) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      const say = document.createElement("button");
+
+      span.textContent = text;
+
+      say.type = "button";
+      say.className = "say";
+      say.textContent = "Speak";
+
+      say.setAttribute("aria-label", "Speak: " + text);
+
+      say.addEventListener("click", () => speak(text));
+
+      li.append(span, say);
+
+      return li;
+    })
+  );
 }
 
-function currentSentence() { return $("sentence").textContent.trim(); }
+// ---------------------------------------------------------------
+// Sentence helpers
+// ---------------------------------------------------------------
+
+function currentSentence() {
+  return $("sentence").textContent.trim();
+}
 
 function updateButtons() {
   const empty = currentSentence() === "";
+
   $("btn-speak").disabled = empty;
   $("btn-copy").disabled = empty;
   $("btn-finish").disabled = empty;
 }
 
 // ---------------------------------------------------------------
-// Buttons
+// Speech
 // ---------------------------------------------------------------
+
 function speak(text) {
   if (!text) return;
+
   if (!("speechSynthesis" in window)) {
-    setStatus("bad", "⚠", "This browser cannot speak. Please use Chrome or Edge.");
+    setStatus(
+      "bad",
+      "",
+      "This browser cannot speak. Please use Chrome or Edge."
+    );
+
     return;
   }
-  speechSynthesis.cancel();                     // stop anything still speaking
+
+  speechSynthesis.cancel();
+
   const u = new SpeechSynthesisUtterance(text);
+
   u.lang = "en-US";
   u.rate = 0.95;
+
   speechSynthesis.speak(u);
 }
 
-function undo()  { if (send("undo"))  announce("Last word removed."); }
+// ---------------------------------------------------------------
+// Sentence actions
+// ---------------------------------------------------------------
+
+function undo() {
+  if (send("undo")) {
+    announce("Last word removed.");
+  }
+}
+
 function clearSentence() {
   if (currentSentence() && !confirmClear()) return;
-  if (send("clear")) announce("Sentence cleared.");
+
+  if (send("clear")) {
+    announce("Sentence cleared.");
+  }
 }
+
 function confirmClear() {
-  // Error prevention without a popup: the first press arms the button, the second press clears.
   const b = $("btn-clear");
-  if (b.dataset.armed === "1") { b.dataset.armed = ""; b.innerHTML = "✕ Clear <kbd>X</kbd>"; return true; }
+
+  if (b.dataset.armed === "1") {
+    b.dataset.armed = "";
+    b.innerHTML = "Clear <kbd>X</kbd>";
+
+    return true;
+  }
+
   b.dataset.armed = "1";
-  b.innerHTML = "✕ Press again to clear";
+  b.innerHTML = "Press again to clear";
+
   announce("Press Clear again to delete the whole sentence.");
-  setTimeout(() => { if (b.dataset.armed) { b.dataset.armed = ""; b.innerHTML = "✕ Clear <kbd>X</kbd>"; } }, 3000);
+
+  setTimeout(() => {
+    if (b.dataset.armed) {
+      b.dataset.armed = "";
+      b.innerHTML = "Clear <kbd>X</kbd>";
+    }
+  }, 3000);
+
   return false;
 }
+
 function finish() {
   const text = currentSentence();
+
   if (!text) return;
   if (!send("finish")) return;
-  // The server answers with the finished sentence; render() speaks it then.
-  if ($("opt-autospeak").checked && !serverSendsHistory) speak(text);
-  // If the server does not send a history list, keep our own one.
-  if (!serverSendsHistory) { localHistory.unshift(text); renderHistory(localHistory); }
+
+  if ($("opt-autospeak").checked) {
+    speak(text);
+  }
+
+  if (!serverSendsHistory) {
+    localHistory.unshift(text);
+    renderHistory(localHistory);
+  }
+
   announce("Sentence saved to history.");
 }
+
 async function copyText() {
   try {
     await navigator.clipboard.writeText(currentSentence());
+
     announce("Sentence copied.");
-    $("btn-copy").textContent = "✓ Copied";
-    setTimeout(() => { $("btn-copy").textContent = "⧉ Copy"; }, 1500);
+
+    $("btn-copy").textContent = "Copied";
+
+    setTimeout(() => {
+      $("btn-copy").textContent = "Copy";
+    }, 1500);
+
   } catch {
-    setStatus("bad", "⚠", "Could not copy. Select the sentence and press Ctrl+C.");
+    setStatus(
+      "bad",
+      "",
+      "Could not copy. Select the sentence and press Ctrl+C."
+    );
   }
 }
 
 // ---------------------------------------------------------------
-// Camera: runs in the browser. MediaPipe Holistic finds the hands and
-// arms here, draws the skeleton (Computer Graphics part) and sends the
-// 144 landmark numbers of every frame to the server.
+// ADDED: Browser camera. The server has no /video picture any more:
+// the camera runs in the browser, MediaPipe Holistic finds the hands
+// and arms, draws the skeleton, and sends the 144 landmark numbers of
+// every frame to the server over the WebSocket.
 // ---------------------------------------------------------------
+
+const MEDIAPIPE_URL = "/static/mediapipe/";
 const POSE_IDS = [11, 12, 13, 14, 15, 16];   // shoulders, elbows, wrists (same as vision/features.py)
 const camVideo = document.createElement("video");
 camVideo.playsInline = true;
@@ -587,18 +1409,20 @@ function drawResults(r) {
   camCtx.drawImage(r.image, 0, 0, w, h);
   if (r.poseLandmarks) {
     drawConnectors(camCtx, r.poseLandmarks, POSE_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
-    drawLandmarks(camCtx, r.poseLandmarks, { color: "#ff3b30", lineWidth: 1, radius: 3 });
+    drawLandmarks(camCtx, r.poseLandmarks, { color: "#ffffff", fillColor: "#a7cdb8", lineWidth: 1, radius: 3 });
   }
   for (const hand of [r.leftHandLandmarks, r.rightHandLandmarks]) {
     if (!hand) continue;
     drawConnectors(camCtx, hand, HAND_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
-    drawLandmarks(camCtx, hand, { color: "#ff3b30", fillColor: "#ffcc00", lineWidth: 1, radius: 4 });
+    drawLandmarks(camCtx, hand, { color: "#ffffff", fillColor: "#f0cb85", lineWidth: 1, radius: 4 });
   }
   camCtx.restore();
   if (!r.leftHandLandmarks && !r.rightHandLandmarks) {
-    camCtx.font = "bold 24px system-ui, sans-serif";
-    camCtx.fillStyle = "#ffc800";
-    camCtx.fillText("Show your hands", 16, 36);
+    camCtx.font = "600 22px Figtree, system-ui, sans-serif";
+    camCtx.fillStyle = "#f0cb85";
+    camCtx.textAlign = "right";
+    camCtx.fillText("Show your hands", w - 16, 36);   // right side, so the Live label does not cover it
+    camCtx.textAlign = "left";
   }
   if (encoding) return;                              // skip a picture if the last one is still being made
   encoding = true;
@@ -618,23 +1442,43 @@ function onResults(r) {
   if (connected) sock.send(JSON.stringify({ frame: landmarkFrame(r) }));
 }
 
+function setCameraButton(on) {
+  $("btn-camera").innerHTML = on
+    ? "Stop camera <kbd>V</kbd>"
+    : "Start camera <kbd>V</kbd>";
+  $("btn-camera").setAttribute("aria-pressed", String(on));
+}
+
 function showCameraProblem(title, text) {
   $("camera-off-title").textContent = title;
   $("camera-off-text").textContent = text;
   $("camera-box").classList.add("off");
   cameraOn = false;
-  $("btn-camera").innerHTML = "▶ Start camera <kbd>V</kbd>";
-  $("btn-camera").setAttribute("aria-pressed", "false");
+  setCameraButton(false);
   $("cam-pill").className = "pill bad";
   $("cam-text").textContent = "No camera";
 }
 
 async function startCamera() {
+  // The camera permission and the hand tracker load at the same time.
+  const t0 = performance.now();
+  const secs = () => ((performance.now() - t0) / 1000).toFixed(1) + " s";
+  const step = (title, text) => {
+    $("camera-off-title").textContent = title;
+    $("camera-off-text").textContent = text;
+    console.log(`[camera] ${secs()} ${title}`);
+  };
+  if (typeof Holistic === "undefined") {
+    showCameraProblem("Hand tracker could not load", "Reload the page. If it keeps happening, restart the server.");
+    return;
+  }
+  const cameraPromise = navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
+  });
+  cameraPromise.catch(() => {});
   try {
-    if (typeof Holistic === "undefined") throw new Error("tracker");
     if (!holistic) {
-      $("camera-off-title").textContent = "Loading the hand tracker...";
-      $("camera-off-text").textContent = "The first time this takes a few seconds.";
+      step("Loading the hand tracker...", "Allow the camera if the browser asks. The first time this takes a few seconds.");
       holistic = new Holistic({ locateFile: (file) => MEDIAPIPE_URL + file });
       holistic.setOptions({                 // same settings as the Python training code
         modelComplexity: 1,
@@ -645,24 +1489,37 @@ async function startCamera() {
       });
       holistic.onResults(onResults);
       await holistic.initialize();
+      console.log(`[camera] ${secs()} hand tracker ready`);
     }
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
-    });
   } catch (err) {
-    if (err && err.message === "tracker") {
-      showCameraProblem("Hand tracker could not load", "Check the internet connection and reload the page.");
-    } else {
-      showCameraProblem("Camera picture not available",
-        "Allow camera access in the browser (camera icon in the address bar), then press Start camera.");
-    }
+    console.error("[camera] hand tracker failed", err);
+    holistic = null;
+    cameraPromise.then((s) => s.getTracks().forEach((t) => t.stop()), () => {});
+    showCameraProblem("Hand tracker could not load", "Reload the page. If it keeps happening, check the browser console (F12).");
+    return;
+  }
+  try {
+    step("Waiting for the camera...", "If nothing happens, click the camera icon in the address bar and allow the camera.");
+    camStream = await cameraPromise;
+    console.log(`[camera] ${secs()} camera allowed`);
+    if (!cameraOn) { stopCamera(); return; }
+  } catch (err) {
+    console.error("[camera] camera failed", err);
+    showCameraProblem("Camera picture not available",
+      "Allow camera access in the browser (camera icon in the address bar), then press Start camera.");
     return;
   }
   camVideo.srcObject = camStream;
   await camVideo.play();
   camCanvas.width = camVideo.videoWidth || 640;
   camCanvas.height = camVideo.videoHeight || 480;
+  step("Starting the hand tracker...", "Almost ready.");
+  await holistic.send({ image: camVideo });
+  console.log(`[camera] ${secs()} first picture tracked`);
   $("camera-box").classList.remove("off");
+  $("cam-pill").className = "pill ok";
+  $("cam-text").textContent = "Camera on";
+  if (!lastMessageAt) setStatus("", "", "Camera is on. Raise your hands, sign once, then lower them.");
   while (cameraOn && camStream) {
     await holistic.send({ image: camVideo });       // calls onResults
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -675,43 +1532,118 @@ function stopCamera() {
   if (connected) sock.send(JSON.stringify({ action: "camera_off" }));
 }
 
+// ---------------------------------------------------------------
+// Camera controls
+// ---------------------------------------------------------------
+
 function toggleCamera() {
   cameraOn = !cameraOn;
-  const box = $("camera-box"), btn = $("btn-camera");
+
+  const box = $("camera-box");
+
   if (cameraOn) {
     startCamera();
+
   } else {
     stopCamera();
+
     $("camera-off-title").textContent = "Camera is off";
-    $("camera-off-text").textContent = 'Press "Start camera" to begin.';
+
+    $("camera-off-text").textContent =
+      'Press "Start camera" to begin.';
+
     box.classList.add("off");
   }
-  btn.innerHTML = cameraOn ? "⏹ Stop camera <kbd>V</kbd>" : "▶ Start camera <kbd>V</kbd>";
-  btn.setAttribute("aria-pressed", String(cameraOn));
-  $("cam-pill").className = "pill " + (cameraOn ? "ok" : "warn");
-  $("cam-text").textContent = cameraOn ? "Camera on" : "Camera off";
+
+  setCameraButton(cameraOn);
+
+  $("cam-pill").className =
+    "pill " + (cameraOn ? "ok" : "warn");
+
+  $("cam-text").textContent =
+    cameraOn ? "Camera on" : "Camera off";
+
   announce(cameraOn ? "Camera started." : "Camera stopped.");
 }
 
-$("btn-speak").addEventListener("click", () => speak(currentSentence()));
+// ---------------------------------------------------------------
+// Event listeners
+// ---------------------------------------------------------------
+
+$("btn-speak").addEventListener(
+  "click",
+  () => speak(currentSentence())
+);
+
 $("btn-undo").addEventListener("click", undo);
 $("btn-clear").addEventListener("click", clearSentence);
 $("btn-finish").addEventListener("click", finish);
 $("btn-copy").addEventListener("click", copyText);
 $("btn-camera").addEventListener("click", toggleCamera);
 
-// Keyboard shortcuts (can be switched off in "Signs we know and keyboard shortcuts")
-document.addEventListener("keydown", (e) => {
-  if (!$("opt-keys").checked || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target.matches("input, textarea, select")) return;
-  const k = e.key.toLowerCase();
-  const map = { s: () => speak(currentSentence()), u: undo, x: clearSentence, f: finish, v: toggleCamera };
-  if (map[k]) { e.preventDefault(); map[k](); }
+// ---------------------------------------------------------------
+// Help menu: close on outside click or Escape
+// ---------------------------------------------------------------
+
+document.addEventListener("click", (e) => {
+  const menu = $("menu");
+
+  if (menu.open && !menu.contains(e.target)) {
+    menu.open = false;
+  }
 });
+
+document.addEventListener("keydown", (e) => {
+  const menu = $("menu");
+
+  if (e.key === "Escape" && menu.open) {
+    menu.open = false;
+    menu.querySelector("summary").focus();
+  }
+});
+
+// ---------------------------------------------------------------
+// Keyboard shortcuts
+// ---------------------------------------------------------------
+
+document.addEventListener("keydown", (e) => {
+  if (
+    !$("opt-keys").checked ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  ) {
+    return;
+  }
+
+  if (e.target.matches("input, textarea, select")) {
+    return;
+  }
+
+  const k = e.key.toLowerCase();
+
+  const map = {
+    s: () => speak(currentSentence()),
+    u: undo,
+    x: clearSentence,
+    f: finish,
+    v: toggleCamera
+  };
+
+  if (map[k]) {
+    e.preventDefault();
+    map[k]();
+  }
+});
+
+// ---------------------------------------------------------------
+// Initialize
+// ---------------------------------------------------------------
 
 updateButtons();
 connect();
-startCamera();
+startCamera();   // ADDED
+
 </script>
 </body>
 </html>
