@@ -352,7 +352,8 @@ label.opt input {
   grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto;
   grid-template-areas:
     "sign conf cam"
-    "status status status";
+    "status status status"
+    "ask ask ask";
   align-items: end;
   gap: 14px 28px;
 }
@@ -435,6 +436,37 @@ label.opt input {
 #status.ok   { border-color: var(--ok);   background: var(--ok-tint); }
 #status.warn { border-color: var(--warn); background: var(--warn-tint); }
 #status.bad  { border-color: var(--bad);  background: var(--bad-tint); }
+
+/* ---------- "Which sign did you mean?" (below 50% confidence) ---------- */
+
+#ask {
+  grid-area: ask;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 5px;
+  background: var(--warn-tint);
+}
+#ask[hidden] { display: none; }
+
+.ask-title {
+  font: 500 1.25rem/1.3 var(--serif);
+  margin-bottom: 12px;
+}
+
+.ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ask-options .btn { min-width: 120px; justify-content: space-between; }
+.ask-options .pct { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.85rem; }
+
+#btn-ask-skip {
+  border-color: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---------- Sentence column ---------- */
 
@@ -663,7 +695,8 @@ kbd {
     grid-template-areas:
       "sign cam"
       "conf conf"
-      "status status";
+      "status status"
+      "ask ask";
     align-items: center;
   }
   .menu-panel { position: fixed; left: 4vw; right: 4vw; top: 64px; width: auto; }
@@ -741,6 +774,7 @@ kbd {
         <li><kbd>X</kbd> clear the sentence</li>
         <li><kbd>F</kbd> finish the sentence and move it to History</li>
         <li><kbd>V</kbd> start or stop the camera</li>
+        <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> answer "Which sign did you mean?"</li>
       </ul>
 
       <h2>The 20 signs</h2>
@@ -813,6 +847,15 @@ kbd {
 
       <div id="status" role="status">
         <span id="status-text">Connecting to the translator...</span>
+      </div>
+
+      <!-- ADDED: shown when the model is less than 50% sure -->
+      <div id="ask" hidden>
+        <p class="ask-title" id="ask-title">Which sign did you mean?</p>
+        <div class="ask-options" role="group" aria-labelledby="ask-title">
+          <span id="ask-options" style="display: contents"></span>
+          <button class="btn" id="btn-ask-skip" type="button">None of these, I'll sign again</button>
+        </div>
       </div>
     </div>
   </section>
@@ -1002,7 +1045,8 @@ function send(action) {
     return false;
   }
 
-  sock.send(JSON.stringify({ action }));
+  // action is "undo" etc., or an object like {action: "pick", sign: "water"}
+  sock.send(JSON.stringify(typeof action === "string" ? { action } : action));
 
   return true;
 }
@@ -1040,6 +1084,7 @@ function render(data) {
   const c = data.context;
 
   if (p) renderPrediction(p);
+  if ("ask" in data) renderAsk(data.ask, p);   // ADDED
   if (c) renderContext(c);
 
   if (Array.isArray(data.history)) {
@@ -1104,6 +1149,73 @@ function renderPrediction(p) {
       `Not sure. Did you mean ${guess}? Please sign it again, a bit slower.`
     );
   }
+}
+
+// ---------------------------------------------------------------
+// ADDED: "Which sign did you mean?" (the server asks below 50%)
+// ---------------------------------------------------------------
+
+let askOptions = [];
+
+function renderAsk(ask, p) {
+  const box = $("ask");
+
+  askOptions = ask && Array.isArray(ask.options) ? ask.options : [];
+
+  if (askOptions.length === 0) {
+    box.hidden = true;
+    return;
+  }
+
+  const conf = {};
+  for (const [s, c] of (p && p.top3) || []) conf[s] = c;
+
+  $("ask-options").replaceChildren(
+    ...askOptions.map((label, i) => {
+      const b = document.createElement("button");
+      const name = document.createElement("span");
+
+      b.type = "button";
+      b.className = "btn";
+      name.innerHTML = `<kbd>${i + 1}</kbd> `;
+      name.append(nice(label));
+      b.append(name);
+
+      if (conf[label] != null) {
+        const pct = document.createElement("span");
+        pct.className = "pct";
+        pct.textContent = Math.round(conf[label] * 100) + "%";
+        b.append(pct);
+      }
+
+      b.addEventListener("click", () => pickSign(label));
+      return b;
+    })
+  );
+
+  const wasHidden = box.hidden;
+  box.hidden = false;
+
+  setStatus("warn", "", "Not sure what you signed, so nothing was added. Pick the sign you meant below, or sign it again.");
+  $("conf-badge").className = "badge warn";
+  $("conf-badge").textContent = "Please choose";
+
+  if (wasHidden) {
+    announce("Which sign did you mean? " + askOptions.map(nice).join(", ") + ".");
+  }
+}
+
+function pickSign(label) {
+  if (!send({ action: "pick", sign: label })) return;
+  $("ask").hidden = true;
+  setStatus("ok", "", `Added "${nice(label)}".`);
+  announce(`Added ${nice(label)}.`);
+}
+
+function skipAsk() {
+  if (!send({ action: "skip" })) return;
+  $("ask").hidden = true;
+  setStatus("", "", "OK, nothing added. Sign it again, a bit slower.");
 }
 
 // ---------------------------------------------------------------
@@ -1580,6 +1692,7 @@ $("btn-clear").addEventListener("click", clearSentence);
 $("btn-finish").addEventListener("click", finish);
 $("btn-copy").addEventListener("click", copyText);
 $("btn-camera").addEventListener("click", toggleCamera);
+$("btn-ask-skip").addEventListener("click", skipAsk);   // ADDED
 
 // ---------------------------------------------------------------
 // Help menu: close on outside click or Escape
@@ -1621,6 +1734,13 @@ document.addEventListener("keydown", (e) => {
   }
 
   const k = e.key.toLowerCase();
+
+  // ADDED: 1, 2, 3 answer "Which sign did you mean?"
+  if (!$("ask").hidden && ["1", "2", "3"].includes(k) && askOptions[+k - 1]) {
+    e.preventDefault();
+    pickSign(askOptions[+k - 1]);
+    return;
+  }
 
   const map = {
     s: () => speak(currentSentence()),
