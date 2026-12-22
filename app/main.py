@@ -22,7 +22,6 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from app.mock.fake_stream import MockSession, fake_stream
-from common.contracts import make_prediction
 from app.recognition import SignRecognition
 from app.inference_wrist_relative import SignPredictor as WristRelativePredictor
 from context.sentence_builder import SentenceBuilder
@@ -33,10 +32,6 @@ app = FastAPI(title="Sign Language Translator")
 
 # A sentence is finished when no hand has been seen for this long.
 SENTENCE_PAUSE_SECONDS = 5.0
-
-# Below this confidence the app does not guess. It shows the top 3 signs and
-# asks the user which one they meant (or lets them sign again).
-ASK_BELOW_CONFIDENCE = 0.5
 
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -126,7 +121,7 @@ async def real_ws(sock: WebSocket):
     # SENTENCE_PAUSE_SECONDS), because a whole sign takes longer than the
     # builder's own pause.
     builder = SentenceBuilder(pause_seconds=float("inf"))
-    state = {"last_prediction": None, "last_hand": time.monotonic(), "ask": None}
+    state = {"last_prediction": None, "last_hand": time.monotonic()}
     send_lock = asyncio.Lock()
 
     async def send(message):
@@ -138,7 +133,6 @@ async def real_ws(sock: WebSocket):
             "prediction": state["last_prediction"],
             "context": context if context is not None else builder.output(),
             "history": list(reversed(builder.history)),
-            "ask": state["ask"],        # None, or {"options": [...]} = "which sign did you mean?"
         }
         data.update(extra or {})
         return data
@@ -161,8 +155,6 @@ async def real_ws(sock: WebSocket):
         while True:
             await asyncio.sleep(0.5)
             hands_down_for = time.monotonic() - state["last_hand"]
-            if state["ask"]:
-                continue                 # wait while the user picks what they meant
             if builder.words and hands_down_for > SENTENCE_PAUSE_SECONDS:
                 finished = await finish_sentence()
                 await send(message({"finished": finished}))
@@ -179,12 +171,6 @@ async def real_ws(sock: WebSocket):
             return
 
         state["last_prediction"] = prediction
-        if prediction["confidence"] < ASK_BELOW_CONFIDENCE:
-            # Too unsure to guess: ask the user instead of adding a word.
-            state["ask"] = {"options": [s for s, _ in prediction["top3"]][:3]}
-            await send(message())
-            return
-        state["ask"] = None
         context = builder.add(prediction)
         await send(message(context=context))
 
@@ -213,24 +199,6 @@ async def real_ws(sock: WebSocket):
             elif action == "finish":
                 finished = await finish_sentence()
                 await send(message({"finished": finished}))
-            elif action == "pick":
-                # The user chose the sign they meant from the "did you mean" list.
-                options = (state["ask"] or {}).get("options", [])
-                sign = data.get("sign")
-                state["ask"] = None
-                if sign in options:
-                    last = state["last_prediction"] or {}
-                    state["last_hand"] = time.monotonic()   # give 5 s more before the sentence ends
-                    chosen = make_prediction(sign, 1.0, [(sign, 1.0)], last.get("timestamp", 0.0))
-                    # prediction None: keep the page from showing the old "not sure" result again
-                    await send(message({"prediction": None}, context=builder.add(chosen)))
-                else:
-                    await send(message({"prediction": None}))
-            elif action == "skip":
-                # None of the options: forget this sign, the user signs it again.
-                state["ask"] = None
-                state["last_hand"] = time.monotonic()
-                await send(message({"prediction": None}))
             elif action == "camera_off":
                 recognition.reset()
 

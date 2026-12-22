@@ -5,262 +5,183 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign Language Translator</title>
 <meta name="description" content="Live ASL sign recognition that builds sentences and speaks them aloud.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  /* ---------- colours: one neutral ramp + one accent (all text pairs pass WCAG AA) ---------- */
+  /* ---------- colours (all text pairs pass WCAG AA contrast) ---------- */
   :root {
-    --bg: #f5f7fa; --card: #ffffff; --raised: #eef1f5; --line: rgba(17,24,39,.09); --line-strong: rgba(17,24,39,.16);
-    --text: #111827; --text-2: #4b5565; --muted: #636b7d;
-    --accent: #1d4ed8; --on-accent: #ffffff; --accent-soft: #e8eefc; --accent-ink: #1e40af;
-    --ok: #15803d; --ok-soft: #e8f5ec; --ok-text: #14532d;
-    --warn: #b45309; --warn-soft: #fdf3e1; --warn-text: #7a3d07;
-    --bad: #b91c1c; --bad-soft: #fdecec; --bad-text: #7f1d1d;
-    --idle: #8a91a3;
-    --focus: #f59e0b;
-    --shadow: 0 1px 2px rgba(17,24,39,.05);
-    --ease: cubic-bezier(.22, 1, .36, 1);
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --bg: #eef1f8; --bg2: #f6f0fa; --card: #ffffff; --line: #dde2ec;
+    --text: #111827; --muted: #4b5563;
+    --accent: #4338ca; --on-accent: #ffffff; --accent-soft: #e0e7ff;
+    --ok: #15803d; --ok-soft: #dcfce7; --ok-text: #14532d;
+    --warn: #b45309; --warn-soft: #fef3c7; --warn-text: #78350f;
+    --bad: #b91c1c; --bad-soft: #fee2e2; --bad-text: #7f1d1d;
+    --idle: #6b7280; --idle-soft: #f3f4f6;
+    --focus: #f59e0b; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0b0d14; --card: #11141c; --raised: #1a1e28; --line: rgba(238,240,245,.08); --line-strong: rgba(238,240,245,.16);
-      --text: #eef0f5; --text-2: #a9afbd; --muted: #8990a2;
-      --accent: #8fb0ff; --on-accent: #0b0d14; --accent-soft: #1a2440; --accent-ink: #a9c1ff;
-      --ok: #4cc38a; --ok-soft: #10251b; --ok-text: #b7ebcf;
-      --warn: #f2b14c; --warn-soft: #2a2110; --warn-text: #f8dca8;
-      --bad: #f0787c; --bad-soft: #2c1416; --bad-text: #f8c4c6;
-      --idle: #6b7387;
+      --bg: #0b1120; --bg2: #111827; --card: #1a2335; --line: #2c3a52;
+      --text: #f1f5f9; --muted: #cbd5e1;
+      --accent: #a5b4fc; --on-accent: #0b1120; --accent-soft: #273357;
+      --ok: #4ade80; --ok-soft: #14321f; --ok-text: #bbf7d0;
+      --warn: #fbbf24; --warn-soft: #3a2a0a; --warn-text: #fde68a;
+      --bad: #f87171; --bad-soft: #3b1515; --bad-text: #fecaca;
+      --idle: #94a3b8; --idle-soft: #1f2a3d;
       --focus: #fcd34d; --shadow: none;
     }
   }
 
-  /* ---------- base ---------- */
+  /* ---------- layout ---------- */
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100vh; color: var(--text); background: var(--bg);
-    font: 400 1rem/1.5 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
+    margin: 0; min-height: 100vh; color: var(--text);
+    font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, var(--bg), var(--bg2));
   }
-  button { font: inherit; }
-  .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .skip { position: absolute; left: -999px; top: 8px; background: var(--accent); color: var(--on-accent); padding: 8px 12px; border-radius: 8px; z-index: 10; }
   .skip:focus { left: 8px; }
-  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  .muted { color: var(--muted); }
-  .small { font-size: .875rem; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-  /* ---------- header ---------- */
   header {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
-    max-width: 1240px; margin: 0 auto; padding: 24px 24px 8px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    max-width: 1180px; margin: 0 auto; padding: 20px 16px 4px;
   }
   .brand { display: flex; align-items: center; gap: 12px; }
-  .logo { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--text); color: var(--bg); }
-  .logo .icon { width: 22px; height: 22px; }
-  h1 { font-size: 1.125rem; font-weight: 600; margin: 0; line-height: 1.3; }
-  .tagline { margin: 0; color: var(--text-2); font-size: .9375rem; }
-  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent); color: var(--on-accent); font-size: 1.5rem;
+  }
+  h1 { font-size: 1.35rem; margin: 0; }
+  .tagline { margin: 0; color: var(--muted); font-size: .95rem; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pill {
-    display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 8px;
-    font-size: .875rem; font-weight: 500; color: var(--text-2); background: var(--card); border: 1px solid var(--line);
-    transition: background-color .16s var(--ease), color .16s var(--ease);
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    font-size: .85rem; font-weight: 600; border: 1px solid var(--line); background: var(--card);
   }
-  .pill.quiet { background: transparent; border-color: transparent; font-family: var(--mono); font-size: .8125rem; color: var(--muted); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); flex: none; }
-  .pill.ok   { color: var(--ok-text); }   .pill.ok .dot   { background: var(--ok); }
-  .pill.bad  { color: var(--bad-text); background: var(--bad-soft); border-color: transparent; } .pill.bad .dot  { background: var(--bad); }
-  .pill.warn { color: var(--warn-text); } .pill.warn .dot { background: var(--warn); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); }
+  .pill.ok  { background: var(--ok-soft);  color: var(--ok-text);  border-color: transparent; } .pill.ok .dot  { background: var(--ok); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad-text); border-color: transparent; } .pill.bad .dot { background: var(--bad); }
+  .pill.warn{ background: var(--warn-soft);color: var(--warn-text);border-color: transparent; } .pill.warn .dot{ background: var(--warn); }
 
-  /* ---------- layout ---------- */
   main {
-    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start;
-    max-width: 1240px; margin: 0 auto; padding: 16px 24px 24px;
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px;
+    max-width: 1180px; margin: 0 auto; padding: 16px;
   }
-  .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-  @media (max-width: 880px) {
-    main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; gap: 16px; }
-    header { padding: 16px 16px 4px; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr); }
     .col { display: contents; }                 /* on phones: camera, sign, sentence, history, then help */
     #how-card { order: 5; }
   }
 
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 16px; }
-  .card h2 { font-size: 1rem; font-weight: 600; margin: 0; }
-  .meta { font-family: var(--mono); font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .card h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 1.05rem; margin: 0 0 12px; }
+  .card h2 .icon { margin-right: 6px; }
+  .muted { color: var(--muted); }
+  .small { font-size: .9rem; }
 
-  /* ---------- camera (the main moment) ---------- */
+  /* ---------- camera ---------- */
   .camera-box {
     position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden;
-    background: #0b0d14; display: grid; place-items: center;
+    background: #111827; display: grid; place-items: center;
   }
   #video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .camera-off {
     position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
-    gap: 8px; text-align: center; color: #c9ced9; padding: 24px; background: #0b0d14;
+    gap: 6px; text-align: center; color: #e5e7eb; padding: 16px; background: #111827;
   }
-  .camera-off .icon { width: 32px; height: 32px; stroke-width: 1.25; color: #8990a2; margin-bottom: 4px; }
-  .camera-off strong { color: #eef0f5; font-weight: 500; font-size: 1.0625rem; }
-  .camera-off span { max-width: 32ch; font-size: .9375rem; }
+  .camera-off .big { font-size: 2.6rem; }
   .camera-box.off .camera-off { display: flex; }
   .camera-box.off #video { visibility: hidden; }
   .live-badge {
-    position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(11,13,20,.6); color: #eef0f5; font-family: var(--mono); font-size: .75rem;
-    padding: 4px 8px; border-radius: 6px;
+    position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.65); color: #fff;
+    font-size: .8rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
   }
-  .live-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #f0787c; }
-  .camera-box.off .live-badge, .camera-box.off .caption { display: none; }
-  /* signature: the sentence shown as a film subtitle over the picture */
-  .caption {
-    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px);
-    padding: 6px 12px; border-radius: 6px; background: rgba(11,13,20,.72); color: #fff;
-    font-size: clamp(1rem, 2.2vw, 1.25rem); font-weight: 500; line-height: 1.35; text-align: center;
-    transition: opacity .2s var(--ease);
-  }
-  .caption:empty { opacity: 0; }
-  .camera-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-top: 16px; }
-  .camera-row p { margin: 0; flex: 1 1 280px; color: var(--text-2); font-size: .9375rem; }
+  .live-badge::before { content: "●"; color: #f87171; margin-right: 5px; }
+  .camera-box.off .live-badge { display: none; }
+  .camera-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 
   /* ---------- detected sign ---------- */
-  .sign-word {
-    font-size: clamp(2.25rem, 5.5vw, 3rem); font-weight: 600; line-height: 1.1; letter-spacing: -.02em;
-    text-align: center; margin: 8px 0 4px; word-break: break-word;
-  }
-  .sign-label { text-align: center; color: var(--muted); margin: 0 0 20px; font-size: .875rem; }
-  .conf-head { display: flex; justify-content: space-between; align-items: baseline; font-size: .875rem; color: var(--text-2); margin-bottom: 8px; }
-  #confidence-text { font-family: var(--mono); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
-  .badge {
-    display: inline-flex; align-items: center; height: 24px; font-size: .8125rem; font-weight: 500; padding: 0 8px;
-    border-radius: 6px; background: var(--raised); color: var(--text-2); white-space: nowrap;
-  }
+  .sign-word { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 800; text-align: center; margin: 4px 0 2px; letter-spacing: .01em; word-break: break-word; }
+  .sign-label { text-align: center; color: var(--muted); margin: 0 0 12px; font-size: .9rem; }
+  .conf-head { display: flex; justify-content: space-between; align-items: center; font-size: .95rem; margin-bottom: 6px; }
+  .badge { font-size: .8rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--idle-soft); color: var(--muted); }
   .badge.ok { background: var(--ok-soft); color: var(--ok-text); }
   .badge.warn { background: var(--warn-soft); color: var(--warn-text); }
-  .track { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
-  #confidence-bar { height: 100%; width: 0%; background: var(--idle); border-radius: 4px; transition: width .3s var(--ease), background-color .3s var(--ease); }
+  .track { height: 14px; border-radius: 7px; background: var(--idle-soft); border: 1px solid var(--line); overflow: hidden; }
+  #confidence-bar { height: 100%; width: 0%; background: var(--idle); border-radius: 7px; transition: width .3s ease, background-color .3s; }
   #confidence-bar.ok { background: var(--ok); }
   #confidence-bar.warn {           /* stripes = "not sure" also without colour */
-    background: var(--warn) repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 6px, transparent 6px 12px);
+    background: var(--warn) repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 8px, transparent 8px 16px);
   }
   #status {
-    display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 12px; border-radius: 10px;
-    background: var(--raised); color: var(--text); font-weight: 500; font-size: .9375rem; min-height: 48px;
-    transition: background-color .2s var(--ease), color .2s var(--ease);
+    display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 10px 12px; border-radius: 10px;
+    background: var(--idle-soft); color: var(--text); font-weight: 600; min-height: 2.8rem;
   }
-  #status .s-icon { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); margin-top: 8px; flex: none; }
-  #status.ok   { background: var(--ok-soft);   color: var(--ok-text); }   #status.ok .s-icon   { background: var(--ok); }
-  #status.warn { background: var(--warn-soft); color: var(--warn-text); } #status.warn .s-icon { background: var(--warn); }
-  #status.bad  { background: var(--bad-soft);  color: var(--bad-text); }  #status.bad .s-icon  { background: var(--bad); }
-
-  /* ---------- "which sign did you mean?" (confidence below 50%) ---------- */
-  .ask { margin-top: 12px; padding: 16px; border-radius: 12px; border: 1px solid var(--warn); background: var(--card); }
-  .ask[hidden] { display: none; }
-  .ask-title { margin: 0 0 12px; font-weight: 500; }
-  .ask-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
-  .ask-options .btn { justify-content: space-between; }
-  .ask-options .pct { font-family: var(--mono); font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .btn.ghost { margin-top: 8px; width: 100%; border-color: transparent; background: transparent; color: var(--text-2); }
-  .btn.ghost:hover { background: var(--raised); }
+  #status .s-icon { font-size: 1.15rem; line-height: 1.3; }
+  #status.ok   { background: var(--ok-soft);   color: var(--ok-text); }
+  #status.warn { background: var(--warn-soft); color: var(--warn-text); }
+  #status.bad  { background: var(--bad-soft);  color: var(--bad-text); }
 
   /* ---------- sentence ---------- */
   #sentence {
-    font-size: clamp(1.375rem, 3vw, 1.75rem); font-weight: 500; line-height: 1.35; min-height: 88px; padding: 16px;
-    background: var(--raised); border-radius: 10px; word-break: break-word;
+    font-size: clamp(1.4rem, 3.4vw, 1.9rem); font-weight: 700; min-height: 4.2rem; padding: 12px 14px;
+    border: 2px dashed var(--line); border-radius: 12px; word-break: break-word;
   }
-  #sentence:empty::before { content: "Your sentence will appear here"; color: var(--muted); font-weight: 400; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
-  .chips:empty { display: none; }
-  .chip { font-family: var(--mono); font-size: .8125rem; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--text-2); }
-  .section-label { margin: 20px 0 8px; font-weight: 500; font-size: .875rem; color: var(--text-2); }
+  #sentence:empty::before { content: "Your sentence will appear here..."; color: var(--muted); font-weight: 400; font-style: italic; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .chip { font-size: .85rem; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--text); }
+  .section-label { margin: 14px 0 6px; font-weight: 700; font-size: .95rem; }
   #suggestions { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; align-items: center; }
-  #suggestions .none { color: var(--muted); font-size: .9375rem; }
+  #suggestions .none { color: var(--muted); font-size: .95rem; }
   .sugg {
-    min-height: 44px; padding: 8px 16px; border-radius: 10px; cursor: pointer; font-weight: 500;
-    border: 1px solid var(--line-strong); background: var(--card); color: var(--text);
-    transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+    min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 600;
+    border: 2px solid var(--accent); background: transparent; color: var(--text);
   }
-  .sugg:hover { border-color: var(--accent); }
-  .sugg[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .sugg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
   /* ---------- buttons ---------- */
-  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin-top: 20px; }
+  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 16px; }
   .btn {
-    min-height: 44px; padding: 8px 16px; border-radius: 10px; font-weight: 500; cursor: pointer; white-space: nowrap;
-    border: 1px solid var(--line-strong); background: var(--card); color: var(--text);
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    transition: background-color .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease);
+    min-height: 46px; padding: 10px 14px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer;
+    border: 2px solid var(--line); background: var(--card); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   }
-  .btn:hover { background: var(--raised); }
-  .btn:active:not(:disabled) { transform: scale(.98); }
+  .btn:hover { border-color: var(--accent); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .btn.primary:hover { filter: brightness(1.08); }
-  .btn.danger { color: var(--bad); }
-  .btn.danger[data-armed="1"] { background: var(--bad-soft); border-color: var(--bad); color: var(--bad-text); }
-  .btn:disabled { opacity: .5; cursor: not-allowed; }
-  kbd {
-    font: 500 .6875rem/1 var(--mono); min-width: 18px; padding: 3px 5px; border-radius: 4px; text-align: center;
-    border: 1px solid currentColor; border-bottom-width: 2px; opacity: .6;
-  }
+  .btn.danger { color: var(--bad); border-color: currentColor; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  kbd { font: .75rem ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: .8; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
   /* ---------- history ---------- */
   #history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  #history li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--raised); }
-  #history li.empty { justify-content: center; color: var(--muted); padding: 12px; text-align: center; }
-  #history .say {
-    display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 8px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--card); color: var(--text-2);
-    transition: color .15s var(--ease), border-color .15s var(--ease);
-  }
-  #history .say:hover { color: var(--accent-ink); border-color: var(--accent); }
+  #history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--idle-soft); }
+  #history li.empty { justify-content: center; color: var(--muted); font-style: italic; }
+  #history .say { min-height: 40px; min-width: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font-size: 1rem; }
 
   /* ---------- help ---------- */
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .steps li { display: flex; flex-direction: column; gap: 4px; }
-  .steps .num {
-    display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; margin-bottom: 4px;
-    background: var(--raised); font-family: var(--mono); font-size: .8125rem; font-weight: 500; color: var(--text-2);
-  }
-  .steps b { font-weight: 500; }
-  .steps span.muted { font-size: .875rem; }
-  @media (max-width: 540px) { .steps { grid-template-columns: minmax(0, 1fr); } }
-  details { margin-top: 16px; border-top: 1px solid var(--line); }
-  summary { cursor: pointer; font-weight: 500; min-height: 48px; display: flex; align-items: center; gap: 8px; list-style: none; }
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  .steps li { text-align: center; }
+  .steps .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); font-size: 1.2rem; margin-bottom: 6px; }
+  .steps b { display: block; }
+  @media (max-width: 520px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; gap: 8px; list-style: none; }
   summary::-webkit-details-marker { display: none; }
-  summary .icon { width: 16px; height: 16px; color: var(--muted); transition: transform .2s var(--ease); }
-  details[open] summary .icon { transform: rotate(90deg); }
-  details p { margin: 4px 0 12px; color: var(--text-2); }
-  .keys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; color: var(--text-2); }
-  .keys li { display: flex; align-items: center; gap: 8px; }
-  .keys kbd { opacity: .8; }
-  label.opt { display: flex; align-items: center; gap: 12px; margin-top: 8px; min-height: 44px; cursor: pointer; }
-  label.opt input { width: 18px; height: 18px; accent-color: var(--accent); }
-  footer { max-width: 1240px; margin: 0 auto; color: var(--muted); font-size: .8125rem; padding: 4px 24px 32px; }
+  summary::before { content: "▸"; transition: transform .2s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  details ul { margin: 6px 0 0; padding-left: 20px; }
+  label.opt { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-height: 44px; }
+  label.opt input { width: 20px; height: 20px; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 8px 16px 24px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<!-- Line icons (lucide, 18px, stroke 1.5), used with <svg class="icon"><use href="#i-..."/></svg> -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
-  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
-  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
-  <symbol id="i-speak" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
-  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
-  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
-</svg>
-
 <a class="skip" href="#sentence-card">Skip to the sentence</a>
 
 <header>
   <div class="brand">
-    <div class="logo" aria-hidden="true"><svg class="icon"><use href="#i-hand"/></svg></div>
+    <div class="logo" aria-hidden="true">🤟</div>
     <div>
       <h1>Sign Language Translator</h1>
       <p class="tagline">Sign in front of the camera. We build the sentence and say it out loud.</p>
@@ -269,7 +190,7 @@
   <div class="pills">
     <span class="pill" id="conn-pill"><span class="dot" aria-hidden="true"></span><span id="conn-text">Connecting...</span></span>
     <span class="pill ok" id="cam-pill"><span class="dot" aria-hidden="true"></span><span id="cam-text">Camera on</span></span>
-    <span class="pill quiet">20 ASL signs</span>
+    <span class="pill">20 ASL signs</span>
   </div>
 </header>
 
@@ -277,40 +198,38 @@
   <!-- ===== left column: camera + how it works ===== -->
   <div class="col">
     <section class="card" aria-labelledby="cam-title">
-      <div class="card-head"><h2 id="cam-title">Camera</h2><span class="meta">Mirrored, like a selfie</span></div>
+      <h2 id="cam-title"><span><span class="icon" aria-hidden="true">📷</span>Camera</span></h2>
       <div class="camera-box off" id="camera-box">
         <img id="video" alt="Live camera picture with the detected hand and arm skeleton drawn on top">
-        <span class="live-badge">Live</span>
-        <div class="caption" id="caption" aria-hidden="true"></div>
+        <span class="live-badge">LIVE</span>
         <div class="camera-off" id="camera-off">
-          <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+          <span class="big" aria-hidden="true">📷</span>
           <strong id="camera-off-title">Starting the camera...</strong>
           <span id="camera-off-text">Your browser may ask for permission to use the camera.</span>
         </div>
       </div>
       <div class="camera-row">
-        <p>Start with your hands down. Raise them, sign once, then lower them out of the picture. The word appears when your hands go down. Keep them down for 5 seconds to finish the sentence.</p>
-        <button class="btn" id="btn-camera" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop camera <kbd>V</kbd></button>
+        <p class="muted small" style="margin:0">Tip: start with your hands down. Raise them, sign once, then lower them out of the picture. The word appears when your hands go down. Keep your hands down for 5 seconds to finish the sentence.</p>
+        <button class="btn" id="btn-camera" type="button" aria-pressed="true">⏹ Stop camera <kbd>V</kbd></button>
       </div>
     </section>
 
     <section class="card" id="how-card" aria-labelledby="how-title">
-      <div class="card-head"><h2 id="how-title">How it works</h2></div>
+      <h2 id="how-title"><span><span class="icon" aria-hidden="true">💡</span>How it works</span></h2>
       <ol class="steps">
-        <li><span class="num" aria-hidden="true">1</span><b>Start the camera</b><span class="muted">A skeleton is drawn on your hands and arms.</span></li>
-        <li><span class="num" aria-hidden="true">2</span><b>Sign words</b><span class="muted">One sign at a time, then lower your hands.</span></li>
-        <li><span class="num" aria-hidden="true">3</span><b>Read and listen</b><span class="muted">Fix mistakes with Undo, then press Speak.</span></li>
+        <li><span class="num" aria-hidden="true">📷</span><b>1. Start camera</b><span class="muted small">Your hands get a skeleton drawn on them.</span></li>
+        <li><span class="num" aria-hidden="true">🤟</span><b>2. Sign words</b><span class="muted small">One sign at a time, then a short pause.</span></li>
+        <li><span class="num" aria-hidden="true">🔊</span><b>3. Read and listen</b><span class="muted small">Fix mistakes with Undo, then press Speak.</span></li>
       </ol>
       <details>
-        <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Signs we know and keyboard shortcuts</summary>
+        <summary>Signs we know and keyboard shortcuts</summary>
         <p class="small"><b>The 20 signs:</b> hello, bye, please, thank you, sorry, yes, no, me (I), you, want, need, go, help, eat, drink, water, home, bathroom, what, where.</p>
-        <ul class="keys small">
-          <li><kbd>S</kbd> Speak the sentence</li>
-          <li><kbd>U</kbd> Undo the last word</li>
-          <li><kbd>X</kbd> Clear the sentence</li>
-          <li><kbd>F</kbd> Finish and move it to history</li>
-          <li><kbd>V</kbd> Start or stop the camera</li>
-          <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Pick an answer to "Which sign did you mean?"</li>
+        <ul class="small">
+          <li><kbd>S</kbd> speak the sentence</li>
+          <li><kbd>U</kbd> undo the last word</li>
+          <li><kbd>X</kbd> clear the sentence</li>
+          <li><kbd>F</kbd> finish the sentence (moves it to History)</li>
+          <li><kbd>V</kbd> start or stop the camera</li>
         </ul>
         <label class="opt"><input type="checkbox" id="opt-keys" checked> Use keyboard shortcuts</label>
         <label class="opt"><input type="checkbox" id="opt-autospeak"> Speak the sentence automatically when it is finished</label>
@@ -321,23 +240,18 @@
   <!-- ===== right column: sign, sentence, history ===== -->
   <div class="col">
     <section class="card" aria-labelledby="sign-title">
-      <div class="card-head"><h2 id="sign-title">Detected sign</h2><span class="badge" id="conf-badge">No data</span></div>
+      <h2 id="sign-title"><span><span class="icon" aria-hidden="true">✋</span>Detected sign</span><span class="badge" id="conf-badge">No data</span></h2>
       <p class="sign-word" id="sign">-</p>
-      <p class="sign-label">Current sign</p>
+      <p class="sign-label">current sign</p>
       <div class="conf-head"><span>Confidence</span><strong id="confidence-text">0%</strong></div>
       <div class="track">
         <div id="confidence-bar" role="progressbar" aria-label="Confidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
       </div>
-      <div id="status" role="status"><span class="s-icon" aria-hidden="true"></span><span id="status-text">Connecting to the translator...</span></div>
-      <div id="ask" class="ask" hidden>
-        <p class="ask-title" id="ask-title">Which sign did you mean?</p>
-        <div class="ask-options" id="ask-options" role="group" aria-labelledby="ask-title"></div>
-        <button class="btn ghost" id="btn-ask-skip" type="button">None of these, I'll sign again</button>
-      </div>
+      <div id="status" role="status"><span class="s-icon" aria-hidden="true">⏳</span><span id="status-text">Connecting to the translator...</span></div>
     </section>
 
     <section class="card" id="sentence-card" aria-labelledby="sentence-title">
-      <div class="card-head"><h2 id="sentence-title">Sentence</h2><span class="meta" id="word-count">0 words</span></div>
+      <h2 id="sentence-title"><span><span class="icon" aria-hidden="true">💬</span>Sentence</span><span class="badge" id="word-count">0 words</span></h2>
       <div id="sentence" aria-live="polite" aria-atomic="true"></div>
       <ul class="chips" id="raw-signs" aria-label="Signs used in this sentence"></ul>
 
@@ -345,16 +259,16 @@
       <div id="suggestions" role="group" aria-labelledby="sugg-label"><span class="none">No suggestions yet</span></div>
 
       <div class="actions">
-        <button class="btn primary" id="btn-speak" type="button"><svg class="icon" aria-hidden="true"><use href="#i-speak"/></svg>Speak <kbd>S</kbd></button>
-        <button class="btn" id="btn-undo" type="button"><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg>Undo <kbd>U</kbd></button>
-        <button class="btn danger" id="btn-clear" type="button"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>Clear <kbd>X</kbd></button>
-        <button class="btn" id="btn-finish" type="button"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Finish <kbd>F</kbd></button>
-        <button class="btn" id="btn-copy" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+        <button class="btn primary" id="btn-speak" type="button">🔊 Speak <kbd>S</kbd></button>
+        <button class="btn" id="btn-undo" type="button">↶ Undo <kbd>U</kbd></button>
+        <button class="btn danger" id="btn-clear" type="button">✕ Clear <kbd>X</kbd></button>
+        <button class="btn" id="btn-finish" type="button">✓ Finish <kbd>F</kbd></button>
+        <button class="btn" id="btn-copy" type="button">⧉ Copy</button>
       </div>
     </section>
 
     <section class="card" aria-labelledby="history-title">
-      <div class="card-head"><h2 id="history-title">History</h2><span class="meta" id="history-count">0</span></div>
+      <h2 id="history-title"><span><span class="icon" aria-hidden="true">🕘</span>History</span><span class="badge" id="history-count">0</span></h2>
       <ul id="history" aria-label="Finished sentences, newest first">
         <li class="empty">No finished sentences yet. Press Finish to save one.</li>
       </ul>
@@ -362,7 +276,7 @@
   </div>
 </main>
 
-<footer>Prototype for 20 ASL signs (ASL Citizen dataset). It can make mistakes, so check the sentence before you speak it.</footer>
+<footer>Prototype for 20 ASL signs (ASL Citizen dataset). It can make mistakes: check the sentence before you speak it.</footer>
 <p class="sr-only" id="announcer" aria-live="assertive"></p>
 
 <!-- MediaPipe Holistic for the browser (same model family as the Python training code) -->
@@ -379,17 +293,6 @@ const NO_DATA_AFTER_MS = 4000;     // no message for this long = "waiting for ca
 const NICE = { thankyou: "thank you", me: "me (I)" };   // how labels are shown to people
 const nice = (label) => NICE[label] || label;
 const $ = (id) => document.getElementById(id);
-const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-const BTN = {
-  stopCam: icon("stop") + "Stop camera <kbd>V</kbd>",
-  startCam: icon("play") + "Start camera <kbd>V</kbd>",
-  clear: icon("x") + "Clear <kbd>X</kbd>",
-  clearArmed: icon("x") + "Press again to clear",
-  copy: icon("copy") + "Copy",
-  copied: icon("check") + "Copied",
-};
-// Add ?mock to the address to see the GUI with the fake stream (no camera or model needed).
-const WS_PATH = new URLSearchParams(location.search).has("mock") ? "/ws/mock" : "/ws";
 
 let sock = null;
 let connected = false;
@@ -404,9 +307,10 @@ let serverSendsHistory = false;   // true once a message contains "history"
 // Status area: one place that tells the user what the system is doing
 // kind: "ok" | "warn" | "bad" | "" (neutral)
 // ---------------------------------------------------------------
-function setStatus(kind, _icon, text) {   // _icon kept so old calls still work; a coloured dot shows the state
+function setStatus(kind, icon, text) {
   const box = $("status");
   box.className = kind;
+  box.querySelector(".s-icon").textContent = icon;
   if ($("status-text").textContent !== text) $("status-text").textContent = text;
 }
 
@@ -427,13 +331,13 @@ function announce(text) {           // short message for screen readers
 function connect() {
   setConnection("connecting");
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  sock = new WebSocket(`${proto}://${location.host}${WS_PATH}`);
+  sock = new WebSocket(`${proto}://${location.host}/ws`);
 
   sock.onopen = () => {
     connected = true;
     retryMs = 1000;
     setConnection("connected");
-    setStatus("", "⏳", "Connected. Waiting for the camera, show your hands.");
+    setStatus("", "⏳", "Connected. Waiting for camera... show your hands.");
   };
 
   sock.onmessage = (event) => {
@@ -457,8 +361,7 @@ function send(action) {
     setStatus("bad", "⚠", "Not connected yet, so this did not work. Please try again in a moment.");
     return false;
   }
-  // action is "undo" etc., or an object like {action: "pick", sign: "water"}
-  sock.send(JSON.stringify(typeof action === "string" ? { action } : action));
+  sock.send(JSON.stringify({ action }));
   return true;
 }
 
@@ -479,7 +382,6 @@ setInterval(() => {
 function render(data) {
   const p = data.prediction, c = data.context;
   if (p) renderPrediction(p);
-  if ("ask" in data) renderAsk(data.ask, p);
   if (c) renderContext(c);
   if (Array.isArray(data.history)) {
     serverSendsHistory = true;      // then Finish must not add the sentence a second time
@@ -488,8 +390,7 @@ function render(data) {
   if (data.finished) {              // the server finished the sentence (hands were down)
     // Keep the finished sentence in view until the next sign starts a new one.
     $("sentence").textContent = data.finished;
-    $("caption").textContent = data.finished;
-    $("word-count").textContent = "Finished, saved to history";
+    $("word-count").textContent = "✓ Finished, saved to History";
     updateButtons();
     if ($("opt-autospeak").checked) speak(data.finished);
     announce("Sentence saved to history.");
@@ -508,64 +409,21 @@ function renderPrediction(p) {
   if (p.confidence >= LOW_CONFIDENCE) {
     bar.className = "ok";
     badge.className = "badge ok";
-    badge.textContent = p.confidence >= 0.85 ? "High confidence" : "Medium confidence";
+    badge.textContent = p.confidence >= 0.85 ? "✓ High confidence" : "✓ Medium confidence";
     setStatus("ok", "✓", `Got it: "${nice(p.sign)}".`);
   } else {
     bar.className = "warn";
     badge.className = "badge warn";
-    badge.textContent = "Not sure";
+    badge.textContent = "? Not sure";
     const options = (p.top3 || []).slice(0, 2).map((pair) => `"${nice(pair[0])}"`);
     const guess = options.length > 1 ? `${options[0]} or ${options[1]}` : options[0] || "that sign";
     setStatus("warn", "?", `Not sure. Did you mean ${guess}? Please sign it again, a bit slower.`);
   }
 }
 
-let askOptions = [];
-function renderAsk(ask, p) {
-  // Server sends {"options": [...]} when it is too unsure to guess (below 50%), or null.
-  const box = $("ask");
-  askOptions = ask && Array.isArray(ask.options) ? ask.options : [];
-  if (askOptions.length === 0) { box.hidden = true; return; }
-  const conf = {};
-  for (const [s, c] of (p && p.top3) || []) conf[s] = c;
-  $("ask-options").replaceChildren(...askOptions.map((label, i) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn";
-    b.innerHTML = `<span><kbd>${i + 1}</kbd> </span>`;
-    b.firstChild.append(nice(label));
-    if (conf[label] != null) {
-      const pct = document.createElement("span");
-      pct.className = "pct";
-      pct.textContent = Math.round(conf[label] * 100) + "%";
-      b.append(pct);
-    }
-    b.addEventListener("click", () => pickSign(label));
-    return b;
-  }));
-  const wasHidden = box.hidden;
-  box.hidden = false;
-  setStatus("warn", "?", "Not sure what you signed, so nothing was added. Pick what you meant below, or sign it again.");
-  $("conf-badge").className = "badge warn";
-  $("conf-badge").textContent = "Please choose";
-  if (wasHidden) announce("Not sure what you signed. Which sign did you mean? " + askOptions.map(nice).join(", ") + ".");
-}
-function pickSign(label) {
-  if (!send({ action: "pick", sign: label })) return;   // see send(): it wraps the action
-  $("ask").hidden = true;
-  setStatus("ok", "", `Added "${nice(label)}". Thank you.`);
-  announce(`Added ${nice(label)}.`);
-}
-function skipAsk() {
-  if (!send({ action: "skip" })) return;
-  $("ask").hidden = true;
-  setStatus("", "", "OK, nothing added. Sign it again, a bit slower.");
-}
-
 function renderContext(c) {
   const sentence = $("sentence");
   if (sentence.textContent !== c.sentence) sentence.textContent = c.sentence;
-  $("caption").textContent = c.sentence;
   const words = c.sentence.trim() ? c.sentence.trim().split(/\s+/).length : 0;
   $("word-count").textContent = words + (words === 1 ? " word" : " words");
 
@@ -622,7 +480,7 @@ function renderHistory(list) {
     const say = document.createElement("button");
     say.type = "button";
     say.className = "say";
-    say.innerHTML = icon("speak");
+    say.textContent = "🔊";
     say.setAttribute("aria-label", "Speak: " + text);
     say.addEventListener("click", () => speak(text));
     li.append(span, say);
@@ -663,11 +521,11 @@ function clearSentence() {
 function confirmClear() {
   // Error prevention without a popup: the first press arms the button, the second press clears.
   const b = $("btn-clear");
-  if (b.dataset.armed === "1") { b.dataset.armed = ""; b.innerHTML = BTN.clear; return true; }
+  if (b.dataset.armed === "1") { b.dataset.armed = ""; b.innerHTML = "✕ Clear <kbd>X</kbd>"; return true; }
   b.dataset.armed = "1";
-  b.innerHTML = BTN.clearArmed;
+  b.innerHTML = "✕ Press again to clear";
   announce("Press Clear again to delete the whole sentence.");
-  setTimeout(() => { if (b.dataset.armed) { b.dataset.armed = ""; b.innerHTML = BTN.clear; } }, 3000);
+  setTimeout(() => { if (b.dataset.armed) { b.dataset.armed = ""; b.innerHTML = "✕ Clear <kbd>X</kbd>"; } }, 3000);
   return false;
 }
 function finish() {
@@ -684,8 +542,8 @@ async function copyText() {
   try {
     await navigator.clipboard.writeText(currentSentence());
     announce("Sentence copied.");
-    $("btn-copy").innerHTML = BTN.copied;
-    setTimeout(() => { $("btn-copy").innerHTML = BTN.copy; }, 1500);
+    $("btn-copy").textContent = "✓ Copied";
+    setTimeout(() => { $("btn-copy").textContent = "⧉ Copy"; }, 1500);
   } catch {
     setStatus("bad", "⚠", "Could not copy. Select the sentence and press Ctrl+C.");
   }
@@ -729,17 +587,17 @@ function drawResults(r) {
   camCtx.drawImage(r.image, 0, 0, w, h);
   if (r.poseLandmarks) {
     drawConnectors(camCtx, r.poseLandmarks, POSE_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
-    drawLandmarks(camCtx, r.poseLandmarks, { color: "#8fb0ff", fillColor: "#1d4ed8", lineWidth: 1, radius: 3 });
+    drawLandmarks(camCtx, r.poseLandmarks, { color: "#ff3b30", lineWidth: 1, radius: 3 });
   }
   for (const hand of [r.leftHandLandmarks, r.rightHandLandmarks]) {
     if (!hand) continue;
     drawConnectors(camCtx, hand, HAND_CONNECTIONS, { color: "#ffffff", lineWidth: 2 });
-    drawLandmarks(camCtx, hand, { color: "#ffffff", fillColor: "#f2b14c", lineWidth: 1, radius: 4 });
+    drawLandmarks(camCtx, hand, { color: "#ff3b30", fillColor: "#ffcc00", lineWidth: 1, radius: 4 });
   }
   camCtx.restore();
   if (!r.leftHandLandmarks && !r.rightHandLandmarks) {
-    camCtx.font = "500 22px Figtree, system-ui, sans-serif";
-    camCtx.fillStyle = "#f2b14c";
+    camCtx.font = "bold 24px system-ui, sans-serif";
+    camCtx.fillStyle = "#ffc800";
     camCtx.fillText("Show your hands", 16, 36);
   }
   if (encoding) return;                              // skip a picture if the last one is still being made
@@ -765,7 +623,7 @@ function showCameraProblem(title, text) {
   $("camera-off-text").textContent = text;
   $("camera-box").classList.add("off");
   cameraOn = false;
-  $("btn-camera").innerHTML = BTN.startCam;
+  $("btn-camera").innerHTML = "▶ Start camera <kbd>V</kbd>";
   $("btn-camera").setAttribute("aria-pressed", "false");
   $("cam-pill").className = "pill bad";
   $("cam-text").textContent = "No camera";
@@ -786,10 +644,7 @@ async function startCamera() {
         minTrackingConfidence: 0.5,
       });
       holistic.onResults(onResults);
-      const slow = setTimeout(() => {
-        $("camera-off-text").textContent = "Still downloading the hand tracker (about 30 MB the first time). On a slow internet connection this can take a minute.";
-      }, 12000);
-      try { await holistic.initialize(); } finally { clearTimeout(slow); }
+      await holistic.initialize();
     }
     camStream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
@@ -808,7 +663,6 @@ async function startCamera() {
   camCanvas.width = camVideo.videoWidth || 640;
   camCanvas.height = camVideo.videoHeight || 480;
   $("camera-box").classList.remove("off");
-  if (!lastMessageAt) setStatus("", "", "Camera is on. Raise your hands, sign once, then lower them.");
   while (cameraOn && camStream) {
     await holistic.send({ image: camVideo });       // calls onResults
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -832,7 +686,7 @@ function toggleCamera() {
     $("camera-off-text").textContent = 'Press "Start camera" to begin.';
     box.classList.add("off");
   }
-  btn.innerHTML = cameraOn ? BTN.stopCam : BTN.startCam;
+  btn.innerHTML = cameraOn ? "⏹ Stop camera <kbd>V</kbd>" : "▶ Start camera <kbd>V</kbd>";
   btn.setAttribute("aria-pressed", String(cameraOn));
   $("cam-pill").className = "pill " + (cameraOn ? "ok" : "warn");
   $("cam-text").textContent = cameraOn ? "Camera on" : "Camera off";
@@ -845,7 +699,6 @@ $("btn-clear").addEventListener("click", clearSentence);
 $("btn-finish").addEventListener("click", finish);
 $("btn-copy").addEventListener("click", copyText);
 $("btn-camera").addEventListener("click", toggleCamera);
-$("btn-ask-skip").addEventListener("click", skipAsk);
 
 // Keyboard shortcuts (can be switched off in "Signs we know and keyboard shortcuts")
 document.addEventListener("keydown", (e) => {
@@ -853,7 +706,6 @@ document.addEventListener("keydown", (e) => {
   if (e.target.matches("input, textarea, select")) return;
   const k = e.key.toLowerCase();
   const map = { s: () => speak(currentSentence()), u: undo, x: clearSentence, f: finish, v: toggleCamera };
-  if (!$("ask").hidden && ["1", "2", "3"].includes(k) && askOptions[+k - 1]) { e.preventDefault(); pickSign(askOptions[+k - 1]); return; }
   if (map[k]) { e.preventDefault(); map[k](); }
 });
 
